@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: a ref identified by name.
 import { MetadataKind, SymbolKind } from '@/core/types/symbol';
 
 // Identifies any DBML element, `kind` is required to discriminate variants
@@ -47,9 +48,22 @@ export interface EndpointRef {
   fieldNames?: string[];
 }
 
-export interface RefIdentifier {
+// A ref, by its endpoints, or by name for a named standalone ref (`Ref name: ...`)
+export type RefIdentifier = EndpointRefIdentifier | NamedRefIdentifier;
+
+export interface EndpointRefIdentifier {
   kind?: typeof MetadataKind.Ref;
   endpoints: [EndpointRef, EndpointRef];
+  name?: undefined;
+}
+
+export interface NamedRefIdentifier {
+  kind?: typeof MetadataKind.Ref;
+  /** The ref's name; with it, the name alone picks the ref */
+  name: string;
+  /** The ref's schema, the default schema when absent */
+  schema?: string;
+  endpoints?: [EndpointRef, EndpointRef];
 }
 
 export interface DepIdentifier {

@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: nest and home on a ref.
 import { partition } from 'lodash-es';
 import Compiler from '@/compiler';
 import { SettingName } from '@/core/types';
@@ -210,7 +211,9 @@ export function validateFieldSettings (settings: ListExpressionNode): Report<Set
         });
         break;
       case SettingName.Color:
-      case SettingName.Note: {
+      case SettingName.Note:
+      case SettingName.Nest:
+      case SettingName.Home: {
         if (attrs.length > 1) {
           errors.push(...attrs.map((attr) => new CompileError(CompileErrorCode.DUPLICATE_REF_SETTING, `'${name}' can only appear once`, attr)));
         }

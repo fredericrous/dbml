@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: a column's nest and home go to its inline ref.
 import { partition } from 'lodash-es';
 import Compiler from '@/compiler';
 import { CompileError, CompileErrorCode } from '@/core/types/errors';
@@ -29,6 +30,7 @@ import {
 } from '@/core/utils/interpret';
 import { assignInlineMetadata, extractCustomInlineMetadata } from '../../utils/interpret';
 import { attachCustomMetadata } from '../metadata/utils';
+import { inlineRefFields } from '@/core/utils/inlineRefSettings';
 import { COLUMN_METADATA_FIELDS, TABLE_METADATA_FIELDS } from '../metadata/registries';
 import { getProgramSymbol } from '../utils';
 
@@ -320,6 +322,7 @@ export class TableInterpreter {
         fieldNames: ep.fieldNames,
         relation: op,
         token: ep.token,
+        ...inlineRefFields(ref),
       };
       return inlineRef;
     });
@@ -413,4 +416,7 @@ export const RECOGNIZED_COLUMN_SETTINGS: readonly SettingName[] = [
   SettingName.Increment,
   SettingName.Default,
   SettingName.Check,
+  // Fields of the column's inline ref, assigned to that ref
+  SettingName.Nest,
+  SettingName.Home,
 ];

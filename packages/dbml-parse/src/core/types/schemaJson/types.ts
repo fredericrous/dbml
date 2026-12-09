@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: typed collection, join, nest and home fields.
 import { NONE_COLOR } from '@/constants';
 import type { Filepath } from '../filepath';
 import type { Position } from '../position';
@@ -176,6 +177,10 @@ export interface Table {
     value: string;
     token: TokenPosition;
   };
+  /** The collection label, or `false` for `collection: none` (hidden from the collection view) */
+  collection?: string | false;
+  /** `[join]`: a join table between two collections */
+  join?: boolean;
   metadata?: CustomMetadata;
 }
 
@@ -252,6 +257,10 @@ export interface InlineRef {
   fieldNames: string[];
   relation: RelationshipOp;
   token: TokenPosition;
+  /** The column's `nest` setting, when the column holds exactly this one inline ref */
+  nest?: string;
+  /** The column's `home` setting, when the column holds exactly this one inline ref */
+  home?: boolean;
 }
 
 export interface Ref {
@@ -266,6 +275,10 @@ export interface Ref {
   onDelete?: string;
   onUpdate?: string;
   inactive?: boolean;
+  /** The name of the nested list this ref yields in its parent's collection */
+  nest?: string;
+  /** `[home]`: this ref's parent is the collection's home parent */
+  home?: boolean;
   metadata?: CustomMetadata;
   token: TokenPosition;
 }

@@ -1,9 +1,11 @@
+// Modified by fredericrous/dbml, 2026: a ref's `nest`/`home` edits on an inline ref stay on its column and move with it.
 import { DEFAULT_SCHEMA_NAME } from '@/constants';
 import { Filepath } from '@/core/types/filepath';
 import { SymbolKind } from '@/core/types/symbol';
 import type Compiler from '../../index';
 import { applyTextEdits, type TextEdit } from './applyTextEdits';
 import { updateSettingEdit } from '@/core/utils/setting';
+import { extractSettingName } from '@/core/utils/expression';
 import type {
   ElementIdentifier, DepIdentifier, RefIdentifier, ArchElementIdentifier, ArchLinkIdentifier,
 } from './types';
@@ -19,7 +21,11 @@ import { LinkMetadata } from '@/core/types/symbol/metadata';
 import {
   getArchNodeBody, handleOf, getArchLinkParts, roleOf,
 } from '@/core/arch';
-import { FunctionApplicationNode, type PrefixExpressionNode, type SyntaxNode } from '@/core/types/nodes';
+import {
+  AttributeNode, FunctionApplicationNode, ListExpressionNode, type PrefixExpressionNode, type SyntaxNode,
+} from '@/core/types/nodes';
+import { SettingName } from '@/core/types/keywords';
+import { isInlineRefSetting } from '@/core/utils/inlineRefSettings';
 
 export function updateElementSettingEdit (
   this: Compiler,
@@ -141,15 +147,47 @@ function updateRefSettingEdit (compiler: Compiler, filepath: Filepath, target: R
   if (!result) return [];
 
   if (result.kind === 'inline') {
+    const list = result.column.args.find((a): a is ListExpressionNode => a instanceof ListExpressionNode);
+    // The column's `nest`/`home` are its inline ref's: edit them in place, so the ref stays on its column
+    if (isInlineRefSetting(settingName.toLowerCase())) {
+      if (list && list.elementList.filter((e) => settingNameOf(e) === SettingName.Ref).length !== 1) return [];
+      const edit = updateSettingEdit(result.column, settingName, value, source);
+      return edit
+        ? [
+            edit,
+          ]
+        : [];
+    }
+
     if (value === null) return [];
+    if (!target.endpoints) return [];
     const left = formatEndpoint(target.endpoints[0]);
     const right = formatEndpoint(target.endpoints[1]);
+    // Moving the ref out to a standalone `Ref:` takes its column's `nest`/`home` along
+    const carried = (list?.elementList ?? [])
+      .filter((e) => isInlineRefSetting(settingNameOf(e) ?? ''))
+      .map((e) => source.slice(e.start, e.end));
     const setting = formatSetting(settingName, value);
-    const refLine = setting
-      ? `Ref: ${left} ${result.op} ${right} [${setting}]`
+    const settings = [
+      ...(setting
+        ? [
+            setting,
+          ]
+        : []),
+      ...carried,
+    ];
+    const refLine = settings.length
+      ? `Ref: ${left} ${result.op} ${right} [${settings.join(', ')}]`
       : `Ref: ${left} ${result.op} ${right}`;
+    const columnEdit = carried.length && list
+      ? removeSettingsEdit(list, [
+          SettingName.Ref,
+          SettingName.Nest,
+          SettingName.Home,
+        ], source)
+      : { start: result.fullStart, end: result.fullEnd, newText: '' };
     return [
-      { start: result.fullStart, end: result.fullEnd, newText: '' },
+      columnEdit,
       { start: source.length, end: source.length, newText: '\n\n' + refLine + '\n' },
     ];
   }
@@ -160,6 +198,26 @@ function updateRefSettingEdit (compiler: Compiler, filepath: Filepath, target: R
         edit,
       ]
     : [];
+}
+
+function settingNameOf (element: SyntaxNode): string | undefined {
+  return element instanceof AttributeNode ? extractSettingName(element)?.toLowerCase() : undefined;
+}
+
+// Removes every setting named in `names` from a [...] list, and the list itself (with its leading spaces) when none is left
+function removeSettingsEdit (list: ListExpressionNode, names: string[], source: string): TextEdit {
+  const elements = list.elementList;
+  const kept = elements.filter((e) => !names.includes(settingNameOf(e) ?? ''));
+  if (kept.length === 0) {
+    let start = list.start;
+    while (start > 0 && source[start - 1] === ' ') start--;
+    return { start, end: list.end, newText: '' };
+  }
+  return {
+    start: elements[0].start,
+    end: elements[elements.length - 1].end,
+    newText: kept.map((e) => source.slice(e.start, e.end)).join(', '),
+  };
 }
 
 function updateArchElementSettingEdit (compiler: Compiler, filepath: Filepath, target: ArchElementIdentifier, settingName: string, value: string | null | undefined): TextEdit[] {

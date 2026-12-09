@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: Metadata block headers follow a renamed table.
 import { describe, expect, test } from 'vitest';
 import { DEFAULT_ENTRY } from '@/constants';
 import Compiler from '@/compiler/index';
@@ -2256,5 +2257,76 @@ Table orders { user_id int [ref: > u.id] }`,
       // Lookup miss, nothing changed
       expect(changes.size).toBe(0);
     });
+  });
+});
+
+describe('[example] renameTable - Metadata block headers', () => {
+  test('renames a Metadata column header with its table', () => {
+    const input = `Table users {
+  id int [pk]
+  email varchar
+}
+
+Metadata column users.email {
+  help: 'Login address'
+}
+`;
+    const result = renameTable('users', 'people', input);
+    expect(result).toContain('Metadata column people.email {');
+    expect(result).not.toContain('users');
+  });
+
+  test('renames a Metadata table header with its table', () => {
+    const input = `Table users {
+  id int [pk]
+}
+
+Metadata table users {
+  label: 'User'
+}
+`;
+    const result = renameTable('users', 'people', input);
+    expect(result).toContain('Metadata table people {');
+    expect(result).not.toContain('users');
+  });
+
+  test('renames schema-qualified Metadata headers', () => {
+    const input = `Table auth.users {
+  id int [pk]
+  email varchar
+}
+
+Metadata table auth.users {
+  label: 'User'
+}
+
+Metadata column auth.users.email {
+  help: 'Login address'
+}
+`;
+    const result = renameTable('auth.users', 'auth.people', input);
+    expect(result).toContain('Metadata table auth.people {');
+    expect(result).toContain('Metadata column auth.people.email {');
+    expect(result).not.toContain('users');
+  });
+
+  test('leaves a header naming another table unchanged', () => {
+    const input = `Table users {
+  id int [pk]
+  email varchar
+}
+
+Table admins {
+  id int [pk]
+  email varchar
+}
+
+Metadata column admins.email {
+  help: 'Admin address'
+}
+`;
+    const result = renameTable('users', 'people', input);
+    expect(result).toContain('Table people {');
+    expect(result).toContain('Metadata column admins.email {');
   });
 });

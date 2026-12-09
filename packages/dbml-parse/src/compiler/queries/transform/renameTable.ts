@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: `Metadata column <table>.<col>` headers are renamed with their table.
 import { isValidIdentifier } from '@/compiler/queries/utils';
 import { DEFAULT_SCHEMA_NAME } from '@/constants';
 import { Filepath } from '@/core/types/filepath';
@@ -5,7 +6,12 @@ import { UNHANDLED } from '@/core/types/module';
 import {
   ElementDeclarationNode, SyntaxNode, UseDeclarationNode, UseSpecifierNode, WildcardNode,
 } from '@/core/types/nodes';
-import { AliasSymbol, NodeSymbol, UseSymbol } from '@/core/types/symbol';
+import {
+  AliasSymbol, NodeSymbol, SymbolKind, UseSymbol,
+} from '@/core/types/symbol';
+import { ElementKind } from '@/core/types/keywords';
+import { isElementNode } from '@/core/utils/validate';
+import { destructureMemberAccessExpression } from '@/core/utils/expression';
 import type Compiler from '../../index';
 import { TextEdit, applyTextEdits } from './applyTextEdits';
 import type { TableIdentifier } from './types';
@@ -457,5 +463,34 @@ function renameRealDeclaration (
     }
   }
 
+  // 3. `Metadata column <table>.<col>` headers: their name binds to the column, so the table fragment is not among the table's references
+  for (const { filepath: fp, node } of metadataColumnHeaderTableFragments(compiler, original)) {
+    const src = compiler.getSource(fp) ?? '';
+    for (const e of findReplacements([
+      node,
+    ], oldSchema, oldTable, newFormatted, src)) {
+      addEdit(fp, e);
+    }
+  }
+
   return new Map([...editsByFile].map(([path, { fp, edits }]) => [path, { filepath: fp, edits }]));
+}
+
+// The table fragment of each `Metadata column [schema.]<table>.<col>` header naming a column of `table`
+function metadataColumnHeaderTableFragments (compiler: Compiler, table: NodeSymbol): { filepath: Filepath; node: SyntaxNode }[] {
+  const columns = (compiler.symbolMembers(table).getFiltered(UNHANDLED) ?? [])
+    .filter((member) => member.kind === SymbolKind.Column);
+
+  const fragments = new Map<string, { filepath: Filepath; node: SyntaxNode }>();
+  for (const column of columns) {
+    for (const ref of compiler.symbolReferences(column)) {
+      const block = ref.parentOfKind(ElementDeclarationNode);
+      if (!block || !isElementNode(block, ElementKind.Metadata) || !block.name?.containsEq(ref)) continue;
+      const parts = destructureMemberAccessExpression(block.name);
+      const tableFragment = parts && parts.length >= 2 ? parts[parts.length - 2] : undefined;
+      if (!tableFragment) continue;
+      fragments.set(`${ref.filepath.absolute}:${tableFragment.start}`, { filepath: ref.filepath, node: tableFragment });
+    }
+  }
+  return [...fragments.values()];
 }

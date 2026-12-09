@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: collection and join refused on a partial, nest and home on a partial column.
 import { forIn, last, partition } from 'lodash-es';
 import Compiler from '@/compiler';
 import { CompileError, CompileErrorCode } from '@/core/types/errors';
@@ -27,6 +28,7 @@ import {
   isValidHexColor,
 } from '@/core/utils/validate';
 import { validateCustomInlineMetadata } from '../metadata/utils';
+import { validateInlineRefSetting } from '@/core/utils/inlineRefSettings';
 
 export default class TablePartialValidator {
   private compiler: Compiler;
@@ -128,6 +130,15 @@ export default class TablePartialValidator {
               errors.push(new CompileError(CompileErrorCode.INVALID_TABLE_PARTIAL_SETTING_VALUE, `'${name}' must be a string literal`, attr.value || attr.name!));
             }
           });
+          break;
+        // A collection is a view of one table, so its settings go on the table that injects the partial
+        case SettingName.Collection:
+        case SettingName.Join:
+          errors.push(...attrs.map((attr) => new CompileError(
+            CompileErrorCode.INVALID_TABLE_PARTIAL_SETTING_VALUE,
+            `'${name}' is not allowed on a TablePartial: set it on the table that injects the partial`,
+            attr,
+          )));
           break;
         default:
           errors.push(...attrs.map((attr) => new CompileError(CompileErrorCode.UNKNOWN_TABLE_PARTIAL_SETTING, `Unknown '${name}' setting`, attr)));
@@ -254,6 +265,11 @@ export default class TablePartialValidator {
               errors.push(new CompileError(CompileErrorCode.INVALID_COLUMN_SETTING_VALUE, `'${name}' must be a valid unary relationship`, attr.value || attr.name!));
             }
           });
+          break;
+
+        case SettingName.Nest:
+        case SettingName.Home:
+          errors.push(...validateInlineRefSetting(name, attrs, settingMap));
           break;
 
         case SettingName.PrimaryKey:
@@ -412,6 +428,15 @@ export function validateTablePartialSettings (settingList?: ListExpressionNode):
           }
         });
         break;
+      // A collection is a view of one table, so its settings go on the table that injects the partial
+      case SettingName.Collection:
+      case SettingName.Join:
+        errors.push(...attrs.map((attr) => new CompileError(
+          CompileErrorCode.INVALID_TABLE_PARTIAL_SETTING_VALUE,
+          `'${name}' is not allowed on a TablePartial: set it on the table that injects the partial`,
+          attr,
+        )));
+        break;
       default:
         errors.push(...attrs.map((attr) => new CompileError(CompileErrorCode.UNKNOWN_TABLE_PARTIAL_SETTING, `Unknown '${name}' setting`, attr)));
     }
@@ -494,6 +519,11 @@ export function validateFieldSetting (parts: ExpressionNode[]): Report<Settings>
             errors.push(new CompileError(CompileErrorCode.INVALID_COLUMN_SETTING_VALUE, `'${name}' must be a valid unary relationship`, attr.value || attr.name!));
           }
         });
+        break;
+
+      case SettingName.Nest:
+      case SettingName.Home:
+        errors.push(...validateInlineRefSetting(name, attrs, settingMap));
         break;
 
       case SettingName.PrimaryKey:

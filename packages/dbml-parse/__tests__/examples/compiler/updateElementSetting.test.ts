@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: `nest`/`home` on named, anonymous and inline refs.
 import { describe, expect, it } from 'vitest';
 import Compiler from '@/compiler/index';
 import { MemoryProjectLayout } from '@/compiler/projectLayout/layout';
@@ -321,5 +322,96 @@ Table b {
       downstream: { tableName: 'b' },
     } as ElementIdentifier, 'color', '#FF0000');
     expect(result).toBe(INLINE);
+  });
+});
+
+describe('updateElementSetting - ref nest and home', () => {
+  const TABLES = `Table a {
+  id int [pk]
+  x int
+}
+
+Table b {
+  id int [pk]
+}`;
+  const endpoints: [{ tableName: string; fieldNames: string[] }, { tableName: string; fieldNames: string[] }] = [
+    { tableName: 'a', fieldNames: ['x'] },
+    { tableName: 'b', fieldNames: ['id'] },
+  ];
+  const refTarget = { kind: MetadataKind.Ref, endpoints } as ElementIdentifier;
+
+  function reparse (dbml: string) {
+    const layout = new MemoryProjectLayout();
+    layout.setSource(DEFAULT_ENTRY, dbml);
+    const compiler = new Compiler(layout);
+    return { errors: compiler.parse.errors(DEFAULT_ENTRY).map((e) => e.diagnostic), db: compiler.parse.rawDb(DEFAULT_ENTRY)! };
+  }
+
+  it('sets nest on a named ref, in place', () => {
+    const dbml = `${TABLES}\n\nRef r: a.x > b.id`;
+    const result = update(dbml, refTarget, 'nest', "'items'");
+    expect(result).toBe(`${TABLES}\n\nRef r: a.x > b.id [nest: 'items']`);
+    expect(reparse(result).db.refs[0].nest).toBe('items');
+  });
+
+  it('finds a named ref by its name', () => {
+    const dbml = `${TABLES}\n\nRef r: a.x > b.id`;
+    const result = update(dbml, { kind: MetadataKind.Ref, name: 'r' } as ElementIdentifier, 'home', undefined);
+    expect(result).toBe(`${TABLES}\n\nRef r: a.x > b.id [home]`);
+  });
+
+  it('sets home on an anonymous ref, in place', () => {
+    const dbml = `${TABLES}\n\nRef: a.x > b.id [delete: cascade]`;
+    const result = update(dbml, refTarget, 'home', undefined);
+    expect(result).toBe(`${TABLES}\n\nRef: a.x > b.id [delete: cascade, home]`);
+    expect(reparse(result).db.refs[0].home).toBe(true);
+  });
+
+  it('sets nest on an inline ref in its column, then removes it back to the original', () => {
+    const dbml = 'Table b {\n  id int [pk]\n}\n\nTable a {\n  x int [ref: > b.id]\n}';
+    const set = update(dbml, refTarget, 'nest', "'items'");
+    expect(set).toBe("Table b {\n  id int [pk]\n}\n\nTable a {\n  x int [ref: > b.id, nest: 'items']\n}");
+    const parsed = reparse(set);
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.db.refs[0].nest).toBe('items');
+    expect(update(set, refTarget, 'nest', null)).toBe(dbml);
+  });
+
+  it('removing an absent nest is a no-op', () => {
+    const dbml = 'Table b {\n  id int [pk]\n}\n\nTable a {\n  x int [ref: > b.id]\n}';
+    expect(update(dbml, refTarget, 'nest', null)).toBe(dbml);
+  });
+
+  it('moving an inline ref out for another setting takes nest and home along', () => {
+    const dbml = "Table b {\n  id int [pk]\n}\n\nTable a {\n  x int [not null, ref: > b.id, nest: 'items', home]\n}";
+    const result = update(dbml, refTarget, 'delete', 'cascade');
+    expect(result).toBe("Table b {\n  id int [pk]\n}\n\nTable a {\n  x int [not null]\n}\n\nRef: a.x > b.id [delete: cascade, nest: 'items', home]\n");
+    const parsed = reparse(result);
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.db.refs[0]).toMatchObject({ onDelete: 'cascade', nest: 'items', home: true });
+  });
+
+  it('moving out an inline ref whose column keeps nothing else drops the list', () => {
+    const dbml = "Table b {\n  id int [pk]\n}\n\nTable a {\n  x int [ref: > b.id, nest: 'items']\n}";
+    const result = update(dbml, refTarget, 'delete', 'cascade');
+    expect(result).toBe("Table b {\n  id int [pk]\n}\n\nTable a {\n  x int\n}\n\nRef: a.x > b.id [delete: cascade, nest: 'items']\n");
+    expect(reparse(result).errors).toEqual([]);
+  });
+
+  it('gives no edit when two refs in different schemas match an endpoint target with no schema', () => {
+    const dbml = 'Table b { id int [pk] }\nTable a { x int [ref: > b.id] }\nTable s.b { id int [pk] }\nTable s.a { x int [ref: > s.b.id] }';
+    expect(update(dbml, refTarget, 'nest', "'items'")).toBe(dbml);
+  });
+
+  it('edits only the ref in the schema an endpoint names', () => {
+    const dbml = 'Table b { id int [pk] }\nTable a { x int [ref: > b.id] }\nTable s.b { id int [pk] }\nTable s.a { x int [ref: > s.b.id] }';
+    const target = {
+      kind: MetadataKind.Ref,
+      endpoints: [
+        { schemaName: 's', tableName: 'a', fieldNames: ['x'] },
+        { schemaName: 's', tableName: 'b', fieldNames: ['id'] },
+      ],
+    } as ElementIdentifier;
+    expect(update(dbml, target, 'nest', "'items'")).toBe("Table b { id int [pk] }\nTable a { x int [ref: > b.id] }\nTable s.b { id int [pk] }\nTable s.a { x int [ref: > s.b.id, nest: 'items'] }");
   });
 });
