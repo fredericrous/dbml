@@ -1,7 +1,7 @@
 # Fork-only check (see FORK.md, "Checks"). Upstream's own workflows run on
 # blacksmith-* runners that only holistics has; they are disabled on the fork
 # through the Actions API, not edited, so upstream merges never conflict here.
-# Same steps as .forgejo/workflows/publish.yml, without the publish.
+# Same build and test steps as .forgejo/workflows/publish.yml; no publish.
 name: Fork CI
 on:
   pull_request:
@@ -12,11 +12,12 @@ permissions:
   contents: read
 concurrency:
   group: fork-ci-${{ github.ref }}
-  cancel-in-progress: true
+  # a PR's superseded run is cancelled; every master commit keeps its result
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
-    # fixed name: a required-check rule matches it
+    # fixed name: FORK.md and the merge step refer to it
     name: fork test (parse, core)
     runs-on: ubuntu-latest
     timeout-minutes: 30

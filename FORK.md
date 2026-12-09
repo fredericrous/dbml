@@ -136,8 +136,8 @@ runs what GitHub holds. To revoke it, delete the token in Forgejo
 
 Every pull request to `master`, and every push to it, runs
 `.github/workflows/fork-ci.yml` on a GitHub-hosted `ubuntu-latest` runner:
-install, build and test `dbml-parse` and `dbml-core`, the same steps the
-publish run takes. Its check is `fork test (parse, core)`; merge a fork pull
+install, build and test `dbml-parse` and `dbml-core`, the same build and
+test steps the publish run takes. Its check is `fork test (parse, core)`; merge a fork pull
 request only when it passed.
 
 Upstream's own workflows (`test.yml`, `lint.yml`, `bearer.yml`,
@@ -145,7 +145,9 @@ Upstream's own workflows (`test.yml`, `lint.yml`, `bearer.yml`,
 runners that only holistics has, so they would queue forever here. They are
 disabled on the fork through the Actions API, not edited: the files stay as
 upstream has them and merges do not conflict. A merge can bring a new
-upstream workflow, which starts active; disable it after each merge:
+upstream workflow, which starts active: its jobs sit queued on the merge pull
+request (cancel them; they are not the fork's check). Disable it after each
+merge:
 
 ```sh
 R=repos/fredericrous/dbml/actions/workflows
