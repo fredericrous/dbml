@@ -42,13 +42,20 @@ two parsers):
 
 Imports stay `@dbml/core` and `@dbml/parse`. The consumer needs the
 `@fredericrous` scope mapped to the registry above, with the homelab client
-certificate outside the cluster. After `npm install`, rewrite the lockfile's
-encoded tarball URLs to the path form, and check none are left:
+certificate outside the cluster.
+
+The registry advertises tarball URLs it cannot serve (Forgejo 15 encodes the
+`@` and the `/` of the scope, then decodes only the `/`), so a fresh
+`npm install` or `pnpm install` 404s, for every `@fredericrous/*` package.
+Resolve without fetching, strip the tarball URLs from the lockfile so pnpm
+derives the path form, then install:
 
 ```sh
-sed -i 's#/npm/%40fredericrous%2F\([a-z-]*\)/-/#/npm/@fredericrous/\1/-/#g' package-lock.json
-! grep -q '%40fredericrous%2F' package-lock.json
-npm ls @dbml/parse    # one copy, @fredericrous/dbml-parse@<version>
+pnpm install --lockfile-only
+sed -i -E 's#, tarball: https://git\.daddyshome\.fr[^}]*##' pnpm-lock.yaml
+! grep -q 'tarball: https://git.daddyshome.fr' pnpm-lock.yaml
+pnpm install --frozen-lockfile
+pnpm why @dbml/parse    # one version, @fredericrous/dbml-parse@<version>
 ```
 
 ## Releasing
