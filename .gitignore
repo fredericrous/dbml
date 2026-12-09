@@ -34,3 +34,6 @@ coverage/
 __benchmarks__/output/
 
 .gitnexus
+
+# fork: staged packages (.forgejo/scripts/fork-package.mjs)
+.forgejo/out/
