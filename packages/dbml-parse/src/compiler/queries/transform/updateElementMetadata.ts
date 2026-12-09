@@ -61,10 +61,9 @@ function buildTargetName (target: ElementIdentifier): string | undefined {
     }
     // Only a named ref has a Metadata header; an anonymous or inline ref has none
     case MetadataKind.Ref: {
-      const r = target as { name?: string; schema?: string };
-      if (!r.name) return undefined;
-      if (schema === DEFAULT_SCHEMA_NAME) return r.name;
-      return `${schema}.${r.name}`;
+      if (!('name' in target) || !target.name) return undefined;
+      if (schema === DEFAULT_SCHEMA_NAME) return target.name;
+      return `${schema}.${target.name}`;
     }
     default:
       return undefined;

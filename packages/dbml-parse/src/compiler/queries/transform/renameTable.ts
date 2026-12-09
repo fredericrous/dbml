@@ -465,7 +465,8 @@ function renameRealDeclaration (
 
   // 3. `Metadata column <table>.<col>` headers: their name binds to the column, so the table fragment is not among the table's references
   for (const { filepath: fp, node } of metadataColumnHeaderTableFragments(compiler, original)) {
-    const src = compiler.getSource(fp) ?? '';
+    const src = compiler.getSource(fp);
+    if (src === undefined) continue;
     for (const e of findReplacements([
       node,
     ], oldSchema, oldTable, newFormatted, src)) {

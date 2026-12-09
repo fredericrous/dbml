@@ -398,6 +398,40 @@ Table b {
     expect(reparse(result).errors).toEqual([]);
   });
 
+  it('sets nest, then moves the ref out with delete, and re-parses clean', () => {
+    const dbml = 'Table b {\n  id int [pk]\n}\n\nTable a {\n  x int [ref: > b.id]\n}';
+    const withNest = update(dbml, refTarget, 'nest', "'items'");
+    const moved = update(withNest, refTarget, 'delete', 'cascade');
+    expect(moved).toBe("Table b {\n  id int [pk]\n}\n\nTable a {\n  x int\n}\n\nRef: a.x > b.id [delete: cascade, nest: 'items']\n");
+    const parsed = reparse(moved);
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.db.refs[0]).toMatchObject({ onDelete: 'cascade', nest: 'items' });
+  });
+
+  it('gives no edit for nest on a column with several inline refs', () => {
+    const dbml = 'Table b {\n  id int [pk]\n}\n\nTable c {\n  id int [pk]\n}\n\nTable a {\n  x int [ref: > b.id, ref: > c.id]\n}';
+    expect(update(dbml, refTarget, 'nest', "'items'")).toBe(dbml);
+  });
+
+  it('does not drop the other inline ref when moving one out of a column that carries nest', () => {
+    const dbml = "Table b {\n  id int [pk]\n}\n\nTable c {\n  id int [pk]\n}\n\nTable a {\n  x int [ref: > b.id, ref: > c.id, nest: 'items']\n}";
+    expect(update(dbml, refTarget, 'delete', 'cascade')).toBe(dbml);
+  });
+
+  it("removing a standalone ref's last setting leaves no brackets", () => {
+    const dbml = `${TABLES}\n\nRef r: a.x > b.id [nest: 'items']`;
+    expect(update(dbml, refTarget, 'nest', null)).toBe(`${TABLES}\n\nRef r: a.x > b.id`);
+  });
+
+  // A ref name cannot be schema-qualified in DBML, so a named ref lives in the default schema
+  it('finds a named ref in the default schema, and none under another schema', () => {
+    const dbml = `${TABLES}\n\nRef r: a.x > b.id`;
+    expect(update(dbml, { kind: MetadataKind.Ref, name: 'r', schema: 'public' } as ElementIdentifier, 'home', undefined))
+      .toBe(`${TABLES}\n\nRef r: a.x > b.id [home]`);
+    expect(update(dbml, { kind: MetadataKind.Ref, name: 'r', schema: 's' } as ElementIdentifier, 'home', undefined)).toBe(dbml);
+    expect(update(dbml, { kind: MetadataKind.Ref, name: 'other' } as ElementIdentifier, 'home', undefined)).toBe(dbml);
+  });
+
   it('gives no edit when two refs in different schemas match an endpoint target with no schema', () => {
     const dbml = 'Table b { id int [pk] }\nTable a { x int [ref: > b.id] }\nTable s.b { id int [pk] }\nTable s.a { x int [ref: > s.b.id] }';
     expect(update(dbml, refTarget, 'nest', "'items'")).toBe(dbml);

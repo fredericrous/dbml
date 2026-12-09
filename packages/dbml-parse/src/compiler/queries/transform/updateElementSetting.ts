@@ -140,6 +140,7 @@ function updateDepSettingEdit (compiler: Compiler, filepath: Filepath, target: D
     : [];
 }
 
+// No edit (an empty list) when the target matches no ref or several, or names an inline ref on a column with several inline refs
 function updateRefSettingEdit (compiler: Compiler, filepath: Filepath, target: RefIdentifier, settingName: string, value: string | null | undefined): TextEdit[] {
   const source = compiler.getSource(filepath) ?? '';
   const result = findRefDefinition(compiler, filepath, target);
@@ -148,9 +149,11 @@ function updateRefSettingEdit (compiler: Compiler, filepath: Filepath, target: R
 
   if (result.kind === 'inline') {
     const list = result.column.args.find((a): a is ListExpressionNode => a instanceof ListExpressionNode);
-    // The column's `nest`/`home` are its inline ref's: edit them in place, so the ref stays on its column
+    const refCount = (list?.elementList ?? []).filter((e) => settingNameOf(e) === SettingName.Ref).length;
+    // The column's `nest`/`home` are its inline ref's: edit them in place, so the ref stays on its column.
+    // A column with several inline refs has no single ref they belong to: no edit
     if (isInlineRefSetting(settingName.toLowerCase())) {
-      if (list && list.elementList.filter((e) => settingNameOf(e) === SettingName.Ref).length !== 1) return [];
+      if (refCount !== 1) return [];
       const edit = updateSettingEdit(result.column, settingName, value, source);
       return edit
         ? [
@@ -167,6 +170,8 @@ function updateRefSettingEdit (compiler: Compiler, filepath: Filepath, target: R
     const carried = (list?.elementList ?? [])
       .filter((e) => isInlineRefSetting(settingNameOf(e) ?? ''))
       .map((e) => source.slice(e.start, e.end));
+    // Carrying them out of a column with several inline refs would drop the other refs: no edit
+    if (carried.length && refCount > 1) return [];
     const setting = formatSetting(settingName, value);
     const settings = [
       ...(setting

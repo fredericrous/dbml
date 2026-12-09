@@ -30,9 +30,16 @@ error.
 - `updateElementSetting` on a ref edits `nest`/`home` of an inline ref in its
   column's setting list. When another setting moves an inline ref out to a
   standalone `Ref:`, its `nest`/`home` move with it.
-- A ref target can be named: `{ kind: 'ref', name, schema? }`. An endpoint
-  with a `schemaName` only matches a table in that schema, and a target that
-  matches two refs gives no edit.
+- A ref target can be named: `{ kind: 'ref', name, schema? }` (a ref name
+  is never schema-qualified, so a named ref is in the default schema). An
+  endpoint with a `schemaName` only matches a table in that schema.
+- No edit (the source unchanged, an empty edit list) now also means the
+  target was ambiguous: it matches two refs (before: the first one won), or
+  names an inline ref's `nest`/`home` on a column with several inline refs.
+- Type change: `RefIdentifier` is now a union of `EndpointRefIdentifier` and
+  `NamedRefIdentifier`, where `endpoints` is optional; a caller that reads
+  `target.endpoints` from a `RefIdentifier` narrows it first
+  (`target.name === undefined`).
 - `updateElementMetadata` accepts a named ref (`Metadata Ref <name>`); an
   anonymous or inline ref gives no edit.
 

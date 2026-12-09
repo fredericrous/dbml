@@ -77,11 +77,11 @@ export function inlineRefFields (refAttr: AttributeNode): InlineRefFields {
   if (refs.length !== 1 || refs[0] !== refAttr) return {};
 
   const fields: InlineRefFields = {};
-  for (const name of INLINE_REF_SETTINGS) {
-    const attr = settingMap[name]?.[0];
-    if (!attr) continue;
-    const value = REF_METADATA_FIELDS[name].parse(attr.value);
-    if (value !== undefined) (fields as Record<string, unknown>)[name] = value;
-  }
+  const nestAttr = settingMap[SettingName.Nest]?.[0];
+  const nest = nestAttr && REF_METADATA_FIELDS[SettingName.Nest].parse(nestAttr.value);
+  if (nest !== undefined) fields.nest = nest;
+  const homeAttr = settingMap[SettingName.Home]?.[0];
+  const home = homeAttr && REF_METADATA_FIELDS[SettingName.Home].parse(homeAttr.value);
+  if (home !== undefined) fields.home = home;
   return fields;
 }

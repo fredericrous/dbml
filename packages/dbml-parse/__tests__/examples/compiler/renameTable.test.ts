@@ -2310,6 +2310,39 @@ Metadata column auth.users.email {
     expect(result).not.toContain('users');
   });
 
+  test('renames a header that names the default schema explicitly', () => {
+    const input = `Table users {
+  id int [pk]
+  email varchar
+}
+
+Metadata table public.users {
+  label: 'User'
+}
+
+Metadata column public.users.email {
+  help: 'Login address'
+}
+`;
+    // renameTable writes a default-schema reference without its schema, as it does for refs
+    const result = renameTable('users', 'people', input);
+    expect(result).toContain('Metadata table people {');
+    expect(result).toContain('Metadata column people.email {');
+    expect(result).not.toContain('users');
+  });
+
+  test('renames a Metadata column header in a file that imports the table', () => {
+    const { compiler } = setupCompiler({
+      '/base.dbml': 'Table users {\n  id int [pk]\n  email varchar\n}',
+      '/consumer.dbml': "use { table users } from './base.dbml'\n\nMetadata column users.email {\n  help: 'Login address'\n}",
+    });
+    const changes = compiler.renameTable(Filepath.from('/base.dbml'), 'users', 'people');
+    expect(changes.get(Filepath.from('/base.dbml').absolute)).toContain('Table people {');
+    const consumer = changes.get(Filepath.from('/consumer.dbml').absolute)!;
+    expect(consumer).toContain('Metadata column people.email {');
+    expect(consumer).not.toContain('users');
+  });
+
   test('leaves a header naming another table unchanged', () => {
     const input = `Table users {
   id int [pk]
