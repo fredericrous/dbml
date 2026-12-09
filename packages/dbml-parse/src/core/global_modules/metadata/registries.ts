@@ -1,9 +1,11 @@
+// Modified by fredericrous/dbml, 2026: the collection settings collection, join, nest and home.
 import { SettingName } from '@/core/types/keywords';
 import type {
   ArchSettingValue, Color, Column, ArchGroup, ArchNode, Dep, Note, Ref, Table, TableGroup,
 } from '@/core/types/schemaJson';
 import type { SyntaxNode } from '@/core/types/nodes';
 import { extractBooleanLiteral, extractQuotedStringToken, extractVariableFromExpression } from '@/core/utils/expression';
+import { isExpressionAnIdentifierNode } from '@/core/utils/validate';
 import { MetadataTargetKind } from '@/core/types/symbol';
 import { extractColor, extractHexColor, extractNote } from '@/core/utils/interpret';
 import type { MetadataField, MetadataFieldRegistry } from './utils';
@@ -11,7 +13,23 @@ import type { MetadataField, MetadataFieldRegistry } from './utils';
 // Builtin metadata fields of every Metadata target kind.
 // Kept apart from the element interpreters so both they and the metadata module can import them without a cycle.
 
-export const TABLE_METADATA_FIELDS: MetadataFieldRegistry<Table, { [SettingName.Note]: string; [SettingName.HeaderColor]: Color }> = {
+// `[stacked]` or `[join]` alone is true
+const flag = (node?: SyntaxNode): boolean | undefined => (node === undefined ? true : extractBooleanLiteral(node) ?? undefined);
+
+// `collection: 'People'` is the label; the unquoted keyword `none` (not the string 'none') hides the table, read as `false`
+const extractCollection = (node?: SyntaxNode): string | false | undefined => {
+  const label = extractQuotedStringToken(node);
+  if (label !== undefined) return label;
+  if (isExpressionAnIdentifierNode(node) && extractVariableFromExpression(node)?.toLowerCase() === 'none') return false;
+  return undefined;
+};
+
+export const TABLE_METADATA_FIELDS: MetadataFieldRegistry<Table, {
+  [SettingName.Note]: string;
+  [SettingName.HeaderColor]: Color;
+  [SettingName.Collection]: string | false;
+  [SettingName.Join]: boolean;
+}> = {
   [SettingName.Note]: {
     type: 'string',
     parse: extractNote,
@@ -26,6 +44,22 @@ export const TABLE_METADATA_FIELDS: MetadataFieldRegistry<Table, { [SettingName.
     message: "'headercolor' must be a color literal",
     assign (element, value) {
       element.headerColor = value;
+    },
+  },
+  [SettingName.Collection]: {
+    type: 'string',
+    parse: extractCollection,
+    message: "'collection' must be a string literal or the unquoted keyword none",
+    assign (element, value) {
+      element.collection = value;
+    },
+  },
+  [SettingName.Join]: {
+    type: 'bool',
+    parse: flag,
+    message: "'join' must be true or false",
+    assign (element, value) {
+      element.join = value;
     },
   },
 };
@@ -71,7 +105,12 @@ export const NOTE_METADATA_FIELDS: MetadataFieldRegistry<Note, { [SettingName.Co
   },
 };
 
-export const REF_METADATA_FIELDS: MetadataFieldRegistry<Ref, { [SettingName.Color]: Color; [SettingName.Note]: string }> = {
+export const REF_METADATA_FIELDS: MetadataFieldRegistry<Ref, {
+  [SettingName.Color]: Color;
+  [SettingName.Note]: string;
+  [SettingName.Nest]: string;
+  [SettingName.Home]: boolean;
+}> = {
   [SettingName.Color]: {
     type: 'color',
     parse: extractHexColor,
@@ -86,6 +125,22 @@ export const REF_METADATA_FIELDS: MetadataFieldRegistry<Ref, { [SettingName.Colo
     message: "'note' must be a string literal",
     assign (element, value, token) {
       element.note = { value, token };
+    },
+  },
+  [SettingName.Nest]: {
+    type: 'string',
+    parse: extractQuotedStringToken,
+    message: "'nest' must be a string literal",
+    assign (element, value) {
+      element.nest = value;
+    },
+  },
+  [SettingName.Home]: {
+    type: 'bool',
+    parse: flag,
+    message: "'home' must be true or false",
+    assign (element, value) {
+      element.home = value;
     },
   },
 };
@@ -129,9 +184,6 @@ const keyword = (...words: string[]) => (node?: SyntaxNode): string | undefined 
   const value = (extractVariableFromExpression(node) ?? extractQuotedStringToken(node))?.toLowerCase();
   return value !== undefined && words.includes(value) ? value : undefined;
 };
-
-// `[stacked]` alone is true
-const flag = (node?: SyntaxNode): boolean | undefined => (node === undefined ? true : extractBooleanLiteral(node) ?? undefined);
 
 const archNote: MetadataField<ArchNode | ArchGroup, string> = {
   type: 'string',

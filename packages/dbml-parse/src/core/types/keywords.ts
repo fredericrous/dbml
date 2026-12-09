@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: the collection setting names.
 export enum ElementKind {
   Table = 'table',
   Enum = 'enum',
@@ -40,4 +41,10 @@ export enum SettingName {
   Delete = 'delete',
   Inactive = 'inactive',
   Example = 'example',
+
+  // Collection settings (fork): a table's view and a ref's nesting
+  Collection = 'collection',
+  Join = 'join',
+  Nest = 'nest',
+  Home = 'home',
 }

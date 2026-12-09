@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: a named ref is a Metadata target; anonymous and inline refs are not.
 import { describe, expect, it } from 'vitest';
 import Compiler from '@/compiler/index';
 import { MemoryProjectLayout } from '@/compiler/projectLayout/layout';
@@ -162,5 +163,32 @@ describe('updateElementMetadata - unsupported element kind', () => {
   it('returns original source for an unsupported kind', () => {
     const result = update(TABLE, { kind: SymbolKind.Enum, name: 'status' } as ElementIdentifier, 'label', '"x"');
     expect(result).toBe(TABLE);
+  });
+});
+
+describe('updateElementMetadata - ref', () => {
+  const TABLES = 'Table a {\n  x int\n}\n\nTable b {\n  id int [pk]\n}';
+
+  it('creates a Metadata ref block for a named ref', () => {
+    const dbml = `${TABLES}\n\nRef r: a.x > b.id`;
+    const result = update(dbml, { kind: 'ref', name: 'r' } as ElementIdentifier, 'nest', 'items');
+    expect(result).toBe(`${dbml}\n\nMetadata Ref r {\n  nest: 'items'\n}\n`);
+    const layout = new MemoryProjectLayout();
+    layout.setSource(DEFAULT_ENTRY, result);
+    const compiler = new Compiler(layout);
+    expect(compiler.parse.errors(DEFAULT_ENTRY)).toHaveLength(0);
+    expect(compiler.parse.rawDb(DEFAULT_ENTRY)!.refs[0].nest).toBe('items');
+  });
+
+  it('gives no edit for an anonymous or inline ref, which no Metadata header can name', () => {
+    const dbml = `${TABLES}\n\nRef: a.x > b.id`;
+    const target = {
+      kind: 'ref',
+      endpoints: [
+        { tableName: 'a', fieldNames: ['x'] },
+        { tableName: 'b', fieldNames: ['id'] },
+      ],
+    } as ElementIdentifier;
+    expect(update(dbml, target, 'nest', 'items')).toBe(dbml);
   });
 });

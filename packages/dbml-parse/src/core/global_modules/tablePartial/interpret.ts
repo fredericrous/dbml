@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: a partial column's nest and home go to its inline ref.
 import { head, partition } from 'lodash-es';
 import Compiler from '@/compiler/index';
 import { CompileError } from '@/core/types/errors';
@@ -20,6 +21,7 @@ import type { ColumnSymbol, TablePartialSymbol } from '@/core/types/symbol/symbo
 import { extractQuotedStringToken, extractVarNameFromPrimaryVariable } from '@/core/utils/expression';
 import { aggregateSettingList } from '@/core/utils/validate';
 import { RECOGNIZED_COLUMN_SETTINGS } from '@/core/global_modules/table/interpret';
+import { inlineRefFields } from '@/core/utils/inlineRefSettings';
 import {
   extractColor, extractElementName, getTokenPosition,
   normalizeNote, processColumnType,
@@ -219,6 +221,7 @@ export class TablePartialInterpreter {
         fieldNames: rightColumns.map((c) => c.name ?? ''),
         relation: op,
         token: getTokenPosition(meta.rightToken()),
+        ...inlineRefFields(ref),
       };
       return inlineRef;
     });

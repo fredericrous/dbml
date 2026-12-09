@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: collection and join on a table, nest and home on a column.
 import { last } from 'lodash-es';
 import type Compiler from '@/compiler';
 import { CompileError, CompileErrorCode } from '@/core/types/errors';
@@ -23,6 +24,7 @@ import type { LocalModule } from '../types';
 import TableValidator from './validate';
 import { validateCustomInlineMetadata } from '../metadata/utils';
 import { DEFAULT_SCHEMA_NAME } from '@/constants';
+import { validateInlineRefSetting } from '@/core/utils/inlineRefSettings';
 
 export const tableModule: LocalModule = {
   validateNode (compiler: Compiler, node: SyntaxNode): Report<void> | Report<PassThrough> {
@@ -113,6 +115,20 @@ function validateTableSettings (settingList?: ListExpressionNode): Report<Settin
         attrs.forEach((attr) => {
           if (field.parse(attr.value) === undefined) {
             errors.push(new CompileError(CompileErrorCode.INVALID_TABLE_SETTING_VALUE, field.message, attr.value || attr.name || attr));
+          }
+        });
+        break; }
+      // Collection settings report on the whole setting, name and value
+      case SettingName.Collection:
+      case SettingName.Join: {
+        const field = TABLE_METADATA_FIELDS[name];
+        if (attrs.length > 1) {
+          errors.push(...attrs.map((attr) => new CompileError(CompileErrorCode.DUPLICATE_TABLE_SETTING, `'${name}' can only appear once`, attr)));
+        }
+
+        attrs.forEach((attr) => {
+          if (field.parse(attr.value) === undefined) {
+            errors.push(new CompileError(CompileErrorCode.INVALID_TABLE_SETTING_VALUE, field.message, attr));
           }
         });
         break; }
@@ -301,6 +317,10 @@ function validateFieldSetting (parts: ExpressionNode[]): Report<Settings> {
             errors.push(new CompileError(CompileErrorCode.INVALID_COLUMN_SETTING_VALUE, '\'dep\' must be a valid unary relationship', attr.value || attr.name!));
           }
         });
+        break;
+      case SettingName.Nest:
+      case SettingName.Home:
+        errors.push(...validateInlineRefSetting(name, attrs, settingMap));
         break;
 
       default:

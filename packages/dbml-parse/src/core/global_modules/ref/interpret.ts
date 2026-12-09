@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: an inline ref reads its column's nest and home.
 import { destructureComplexVariable, extractVariableFromExpression, getBody } from '@/core/utils/expression';
 import { aggregateSettingList } from '@/core/utils/validate';
 import { extractStringFromIdentifierStream } from '@/core/utils/expression';
@@ -26,6 +27,7 @@ import { getMultiplicities } from '@/core/types/relation';
 import { omit, zip } from 'lodash-es';
 import { attachCustomMetadata } from '../metadata/utils';
 import { REF_METADATA_FIELDS } from '../metadata/registries';
+import { inlineRefFields } from '@/core/utils/inlineRefSettings';
 
 // Ref settings that are neither metadata fields (color, note) nor custom metadata
 const REF_NATIVE_SETTINGS = [
@@ -143,8 +145,11 @@ export class RefInterpreter {
           },
         ];
 
-    // Inline refs have no other settings
-    if (!(this.declarationNode instanceof ElementDeclarationNode)) return [];
+    // An inline ref's only settings are its column's `nest` and `home`, when the column holds this one inline ref
+    if (!(this.declarationNode instanceof ElementDeclarationNode)) {
+      Object.assign(this.ref, inlineRefFields(this.declarationNode));
+      return [];
+    }
 
     const field = getBody(this.declarationNode)[0] as FunctionApplicationNode;
 

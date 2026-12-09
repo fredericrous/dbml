@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: a named ref is a Metadata target.
 import { DEFAULT_SCHEMA_NAME } from '@/constants';
 import type { Filepath } from '@/core/types/filepath';
 import {
@@ -5,7 +6,7 @@ import {
   ElementDeclarationNode,
 } from '@/core/types/nodes';
 import {
-  MetadataTargetKind, MetadataTargetLabel, SymbolKind, getMetadataTargetKind,
+  MetadataKind, MetadataTargetKind, MetadataTargetLabel, SymbolKind, getMetadataTargetKind,
 } from '@/core/types/symbol';
 import { ElementKind } from '@/core/types';
 import { isElementNode } from '@/core/utils/validate';
@@ -27,6 +28,8 @@ function toMetadataTargetKind (kind: string): MetadataTargetKind | undefined {
       return MetadataTargetKind.TableGroup;
     case SymbolKind.StickyNote:
       return MetadataTargetKind.Note;
+    case MetadataKind.Ref:
+      return MetadataTargetKind.Ref;
     default:
       return undefined;
   }
@@ -55,6 +58,12 @@ function buildTargetName (target: ElementIdentifier): string | undefined {
       const n = target as { name: string; schema?: string };
       if (schema === DEFAULT_SCHEMA_NAME) return n.name;
       return `${schema}.${n.name}`;
+    }
+    // Only a named ref has a Metadata header; an anonymous or inline ref has none
+    case MetadataKind.Ref: {
+      if (!('name' in target) || !target.name) return undefined;
+      if (schema === DEFAULT_SCHEMA_NAME) return target.name;
+      return `${schema}.${target.name}`;
     }
     default:
       return undefined;
@@ -109,6 +118,7 @@ function buildMetadataBlock (
 }
 
 // Returns TextEdit[] to add/update/remove a single key in the Metadata block for `target`
+// A ref target needs its name (`{ kind: 'ref', name }`): an anonymous or inline ref has no Metadata header, so the result is empty; use updateElementSetting for those
 // - value is non-null: upsert the key (creates the Metadata block if missing), formatted via formatTypedValue
 // - value is null: remove the key, removes the entire block if it was the last key
 // Returns edits sorted descending by start position (tail-first), safe to apply in order.
