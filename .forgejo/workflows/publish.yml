@@ -1,0 +1,154 @@
+# Publishes the fork's @fredericrous/dbml-parse and @fredericrous/dbml-core
+# to the Forgejo npm registry. Runs on the Forgejo pull mirror of
+# github.com/fredericrous/dbml (GitHub ignores .forgejo/). See FORK.md.
+#
+# Tag: fork-v<upstream version>-ss.<n>, e.g. fork-v13.1.1-ss.1.
+# A tag ending -ss.0 is a probe: every step runs, the publish is a dry run.
+name: Publish fork packages
+
+on:
+  push:
+    tags:
+      - 'fork-v*'
+
+permissions:
+  contents: read
+
+# Two runs of one tag (a mirror-sync retry) never publish at once.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # The tag reaches every script through env, never interpolated into run:.
+  TAG: ${{ github.ref_name }}
+  REGISTRY: https://git.daddyshome.fr/api/packages/fredericrous/npm/
+  API: https://git.daddyshome.fr/api/v1
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check the tag
+        id: tag
+        run: |
+          version="${TAG#fork-v}"
+          if [ "fork-v$version" != "$TAG" ] || ! printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-ss\.[0-9]+$'; then
+            echo "FAILED: tag '$TAG' does not match fork-v<semver>-ss.<n>, e.g. fork-v13.1.1-ss.1" >&2
+            exit 1
+          fi
+          probe=false
+          case "$version" in *-ss.0) probe=true ;; esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "probe=$probe" >> "$GITHUB_OUTPUT"
+          echo "tag $TAG: version $version, probe $probe"
+
+      - uses: actions/checkout@v4
+
+      - name: The tag names the packages' upstream version
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          upstream="${VERSION%-ss.*}"
+          for d in dbml-parse dbml-core; do
+            v=$(node -p "require('./packages/$d/package.json').version")
+            if [ "$v" != "$upstream" ]; then
+              echo "FAILED: tag '$TAG' names upstream $upstream, but packages/$d is $v" >&2
+              exit 1
+            fi
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          # vite 8 and vitest 4 need more than the >=18 engines field.
+          node-version: '22'
+
+      - name: Install
+        run: |
+          npm install -g yarn@1.22.22
+          start=$(date +%s)
+          yarn install --frozen-lockfile
+          echo "install took $(( $(date +%s) - start )) s"
+
+      - name: Build
+        run: |
+          (cd packages/dbml-parse && yarn build)
+          (cd packages/dbml-core && yarn build)
+
+      - name: Test
+        run: |
+          node --test .forgejo/scripts/fork-package.test.mjs
+          (cd packages/dbml-parse && yarn test)
+          (cd packages/dbml-core && yarn test)
+
+      - name: Stage and pack
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          node .forgejo/scripts/fork-package.mjs "$VERSION"
+          for d in dbml-parse dbml-core; do
+            (cd ".forgejo/out/$d" && npm pack --ignore-scripts --pack-destination ..)
+          done
+          ls -l .forgejo/out/*.tgz
+
+      # The token reaches this step only, through NODE_AUTH_TOKEN; npm reads it
+      # from the temporary npmrc as ${NODE_AUTH_TOKEN}. No xtrace here.
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PKG_WRITE_TOKEN }}
+          VERSION: ${{ steps.tag.outputs.version }}
+          PROBE: ${{ steps.tag.outputs.probe }}
+        run: |
+          set -eu
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "FAILED: the repository secret PKG_WRITE_TOKEN is not set" >&2
+            exit 1
+          fi
+          rc_file=$(mktemp)
+          view_err=$(mktemp)
+          trap 'rm -f "$rc_file" "$view_err"' EXIT
+          host="${REGISTRY#https:}"
+          # Literal ${NODE_AUTH_TOKEN}: npm expands it, so the file holds no secret.
+          # shellcheck disable=SC2016
+          printf '%s:_authToken=${NODE_AUTH_TOKEN}\n' "$host" > "$rc_file"
+
+          # The token authenticates against this host (Forgejo's npm registry
+          # has no whoami; the packages API answers 401 to a bad token). The
+          # header goes through stdin, never on the command line. Write scope
+          # is first proved by the real publish, which is safe to re-run.
+          if ! printf 'header = "Authorization: token %s"\n' "$NODE_AUTH_TOKEN" \
+              | curl -fsS -o /dev/null -K - "$API/packages/fredericrous?type=npm&limit=1"; then
+            echo "FAILED: PKG_WRITE_TOKEN is rejected by $API (missing, revoked or without package scope)" >&2
+            exit 1
+          fi
+          echo "OK token accepted by $API"
+
+          for d in dbml-parse dbml-core; do
+            name="@fredericrous/$d"
+            tgz=".forgejo/out/fredericrous-$d-$VERSION.tgz"
+            local_integrity="sha512-$(openssl dgst -sha512 -binary "$tgz" | base64 -w0)"
+            if remote_integrity=$(npm view "$name@$VERSION" dist.integrity --registry "$REGISTRY" --userconfig "$rc_file" 2>"$view_err") \
+                && [ -n "$remote_integrity" ]; then
+              if [ "$remote_integrity" = "$local_integrity" ]; then
+                echo "OK already published, skipped: $name@$VERSION"
+                continue
+              fi
+              echo "FAILED: $name@$VERSION is already published with another integrity ($remote_integrity); never reuse a version, release -ss.<n+1>" >&2
+              exit 1
+            elif [ -s "$view_err" ] && ! grep -q E404 "$view_err"; then
+              cat "$view_err" >&2
+              echo "FAILED: could not ask $REGISTRY for $name@$VERSION" >&2
+              exit 1
+            fi
+            if [ "$PROBE" = true ]; then
+              npm publish "$tgz" --dry-run --tag latest --registry "$REGISTRY" --userconfig "$rc_file"
+              echo "OK dry-run $name@$VERSION (not published)"
+            else
+              npm publish "$tgz" --tag latest --registry "$REGISTRY" --userconfig "$rc_file"
+              echo "OK published $name@$VERSION"
+            fi
+          done
+          echo "consumers pin both, same version:"
+          echo "  \"@dbml/core\": \"npm:@fredericrous/dbml-core@$VERSION\""
+          echo "  \"@dbml/parse\": \"npm:@fredericrous/dbml-parse@$VERSION\""
