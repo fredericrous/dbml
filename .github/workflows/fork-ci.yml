@@ -1,0 +1,46 @@
+# Fork-only check (see FORK.md, "Checks"). Upstream's own workflows run on
+# blacksmith-* runners that only holistics has; they are disabled on the fork
+# through the Actions API, not edited, so upstream merges never conflict here.
+# Same steps as .forgejo/workflows/publish.yml, without the publish.
+name: Fork CI
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+permissions:
+  contents: read
+concurrency:
+  group: fork-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # fixed name: a required-check rule matches it
+    name: fork test (parse, core)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # ratchet:actions/checkout@v3
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # ratchet:actions/setup-node@v3
+        with:
+          # vite 8 and vitest 4 need more than the >=18 engines field.
+          node-version: 22.x
+          cache: yarn
+
+      - name: Install
+        run: yarn install --frozen-lockfile
+
+      - name: Build
+        run: |
+          (cd packages/dbml-parse && yarn build)
+          (cd packages/dbml-core && yarn build)
+
+      - name: Test
+        run: |
+          node --test .forgejo/scripts/fork-package.test.mjs
+          (cd packages/dbml-parse && yarn test)
+          (cd packages/dbml-core && yarn test)
