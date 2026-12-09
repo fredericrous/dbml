@@ -64,6 +64,9 @@ export function stage (root, version, outDir = join(root, '.forgejo', 'out')) {
     }
     const dest = join(outDir, dir);
     mkdirSync(dest, { recursive: true });
+    for (const f of manifest.files ?? []) {
+      if (/[*?!]/.test(f)) throw new Error(`packages/${dir}: unsupported files entry '${f}' (globs are not copied)`);
+    }
     for (const f of [...(manifest.files ?? []), 'README.md', 'LICENSE']) {
       const p = join(src, f);
       if (existsSync(p)) cpSync(p, join(dest, f), { recursive: true });
@@ -89,7 +92,7 @@ if (isMain) {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
     for (const p of stage(root, args[0])) console.log(p);
   } catch (e) {
-    console.error(`fork-package: ${e.message}`);
+    console.error(`fork-package: ${e instanceof Error ? e.message : String(e)}`);
     process.exit(e instanceof UsageError ? 2 : 1);
   }
 }

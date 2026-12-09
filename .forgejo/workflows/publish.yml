@@ -13,7 +13,11 @@ on:
 
 permissions:
   contents: read
-  packages: write
+
+# Two runs of one tag (a mirror-sync retry) never publish at once.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   # The tag reaches every script through env, never interpolated into run:.
@@ -102,13 +106,19 @@ jobs:
             exit 1
           fi
           rc_file=$(mktemp)
-          trap 'rm -f "$rc_file"' EXIT
+          view_err=$(mktemp)
+          trap 'rm -f "$rc_file" "$view_err"' EXIT
           host="${REGISTRY#https:}"
+          # Literal ${NODE_AUTH_TOKEN}: npm expands it, so the file holds no secret.
+          # shellcheck disable=SC2016
           printf '%s:_authToken=${NODE_AUTH_TOKEN}\n' "$host" > "$rc_file"
 
-          # The token authenticates against this registry address (Forgejo's
-          # npm registry has no whoami, so ask the packages API).
-          if ! curl -fsS -o /dev/null -H "Authorization: token $NODE_AUTH_TOKEN" "$API/packages/fredericrous?type=npm&limit=1"; then
+          # The token authenticates against this host (Forgejo's npm registry
+          # has no whoami; the packages API answers 401 to a bad token). The
+          # header goes through stdin, never on the command line. Write scope
+          # is first proved by the real publish, which is safe to re-run.
+          if ! printf 'header = "Authorization: token %s"\n' "$NODE_AUTH_TOKEN" \
+              | curl -fsS -o /dev/null -K - "$API/packages/fredericrous?type=npm&limit=1"; then
             echo "FAILED: PKG_WRITE_TOKEN is rejected by $API (missing, revoked or without package scope)" >&2
             exit 1
           fi
@@ -118,15 +128,16 @@ jobs:
             name="@fredericrous/$d"
             tgz=".forgejo/out/fredericrous-$d-$VERSION.tgz"
             local_integrity="sha512-$(openssl dgst -sha512 -binary "$tgz" | base64 -w0)"
-            if remote_integrity=$(npm view "$name@$VERSION" dist.integrity --registry "$REGISTRY" --userconfig "$rc_file" 2>/tmp/view.err); then
+            if remote_integrity=$(npm view "$name@$VERSION" dist.integrity --registry "$REGISTRY" --userconfig "$rc_file" 2>"$view_err") \
+                && [ -n "$remote_integrity" ]; then
               if [ "$remote_integrity" = "$local_integrity" ]; then
                 echo "OK already published, skipped: $name@$VERSION"
                 continue
               fi
               echo "FAILED: $name@$VERSION is already published with another integrity ($remote_integrity); never reuse a version, release -ss.<n+1>" >&2
               exit 1
-            elif ! grep -q E404 /tmp/view.err; then
-              cat /tmp/view.err >&2
+            elif [ -s "$view_err" ] && ! grep -q E404 "$view_err"; then
+              cat "$view_err" >&2
               echo "FAILED: could not ask $REGISTRY for $name@$VERSION" >&2
               exit 1
             fi

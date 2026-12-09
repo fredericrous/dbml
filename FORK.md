@@ -12,8 +12,10 @@ are not this code.
 - `packages/dbml-parse` (modified once the built-in settings land): see its
   `CHANGELOG.md` and `git log upstream/master..master -- packages/dbml-parse`.
 - The published `package.json` of each package (modified at publish time
-  only): name, version, description, repository, homepage, registry, and
-  core's `@dbml/parse` dependency. The committed `packages/*/package.json`
+  only): name, version, description, repository, homepage, registry, core's
+  `@dbml/parse` dependency, `FORK.md` added to `files`, and the lifecycle
+  scripts and `gitHead` removed (the tarball is packed from a finished
+  build). The committed `packages/*/package.json`
   stay as upstream has them, so upstream merges do not conflict there.
 
 ## Packages
@@ -84,19 +86,25 @@ git push origin "fork-v$V"
 "${C[@]}" -X POST "$FJ/mirror-sync"
 
 # wait (up to 5 min) for the mirror to hold the tag
-for i in $(seq 30); do "${C[@]}" -o /dev/null "$FJ/tags/fork-v$V" 2>/dev/null && break; sleep 10; done \
-  || { echo "tag not mirrored yet: run the mirror-sync line again"; false; }
+ok=
+for i in $(seq 30); do "${C[@]}" -o /dev/null "$FJ/tags/fork-v$V" 2>/dev/null && { ok=1; break; }; sleep 10; done
+[ -n "$ok" ] || { echo "FAILED: tag not mirrored after 5 min; run the mirror-sync line again" >&2; false; }
 
 # wait (up to 40 min) for the run, then read its conclusion
+ok=
 for i in $(seq 240); do
   run=$("${C[@]}" "$FJ/actions/tasks?limit=20" | python3 -c "
 import sys, json
 for t in json.load(sys.stdin)['workflow_runs']:
-    if t['head_branch'] == 'fork-v$V' or t.get('display_title','').endswith('fork-v$V'):
+    if t['head_branch'] == 'fork-v$V':
         print(t['status'], t['url']); break")
-  case "$run" in success*) echo "OK $run"; break ;; failure*|cancelled*|skipped*) echo "FAILED $run"; false; break ;; esac
+  case "$run" in
+    success*) echo "OK $run"; ok=1; break ;;
+    failure*|cancelled*|skipped*) echo "FAILED $run" >&2; ok=0; break ;;
+  esac
   sleep 10
 done
+[ "$ok" = 1 ] || { [ -z "$ok" ] && echo "FAILED: no finished run after 40 min; re-run this wait" >&2; false; }
 ```
 
 Then check a package: `npm view @fredericrous/dbml-core@$V dist.integrity
@@ -107,7 +115,10 @@ Then check a package: `npm view @fredericrous/dbml-core@$V dist.integrity
 (and `dbml-parse`), then publish the fix as `-ss.<n+1>`.
 
 **The token.** The mirror's repository secret `PKG_WRITE_TOKEN` is a
-`write:package` token of the human owner. Anyone who can push a tag or a
+`write:package` token of the human owner (an org token gets read only, see
+the homelab's Forgejo notes). The workflow checks that it authenticates;
+only the first real publish proves its write scope, and a failed run is
+safe to re-run. Anyone who can push a tag or a
 workflow change to the GitHub fork can publish with it, since the mirror
 runs what GitHub holds. To revoke it, delete the token in Forgejo
 (Settings → Applications) and the secret in the mirror's Actions settings.
@@ -127,8 +138,9 @@ git merge upstream/master
 
 Open the PR on the fork, merge it, then release `fork-v<new upstream
 version>-ss.1` (or `-ss.<n+1>` when upstream's version did not move).
-Upstream ships about a major a week, so the monthly merge is the rule; merge
-early when the fork is more than 45 days behind.
+Upstream ships about a major a week, so a count of majors behind would call
+for a merge every week: the monthly merge is the rule, and the early trigger
+is time, more than 45 days since the last merge.
 
 | Date | Upstream commits merged | Upstream version |
 |---|---|---|
