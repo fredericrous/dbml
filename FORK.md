@@ -8,6 +8,8 @@ are not this code.
 ## What the fork changes
 
 - `.forgejo/` (added): the publish workflow and its packaging script.
+- `.github/workflows/fork-ci.yml` (added): the check every fork pull request
+  reports (see Checks).
 - `FORK.md` (added): this file.
 - `packages/dbml-parse` (modified once the built-in settings land): see its
   `CHANGELOG.md` and `git log upstream/master..master -- packages/dbml-parse`.
@@ -130,6 +132,31 @@ workflow change to the GitHub fork can publish with it, since the mirror
 runs what GitHub holds. To revoke it, delete the token in Forgejo
 (Settings → Applications) and the secret in the mirror's Actions settings.
 
+## Checks
+
+Every pull request to `master`, and every push to it, runs
+`.github/workflows/fork-ci.yml` on a GitHub-hosted `ubuntu-latest` runner:
+install, build and test `dbml-parse` and `dbml-core`, the same build and
+test steps the publish run takes. Its check is `fork test (parse, core)`; merge a fork pull
+request only when it passed.
+
+Upstream's own workflows (`test.yml`, `lint.yml`, `bearer.yml`,
+`benchmark.yml`, `build-docs.yml`, `deploy-docs.yml`) run on `blacksmith-*`
+runners that only holistics has, so they would queue forever here. They are
+disabled on the fork through the Actions API, not edited: the files stay as
+upstream has them and merges do not conflict. A merge can bring a new
+upstream workflow, which starts active: its jobs sit queued on the merge pull
+request (cancel them; they are not the fork's check). Disable it after each
+merge:
+
+```sh
+R=repos/fredericrous/dbml/actions/workflows
+gh api "$R" --jq '.workflows[] | select(.state == "active") | .path'
+# each active path other than .github/workflows/fork-ci.yml and
+# detect-changes.yml (called by test.yml only):
+gh api -X PUT "$R/<file name>/disable"
+```
+
 ## Merging upstream
 
 On the first Monday of each month, and also when an upstream fix the fork
@@ -143,7 +170,8 @@ git merge upstream/master
 (cd packages/dbml-parse && yarn test) && (cd packages/dbml-core && yarn test)
 ```
 
-Open the PR on the fork, merge it, then release `fork-v<new upstream
+Open the PR on the fork, merge it once its `fork test (parse, core)` check
+passed, disable any new upstream workflow (see Checks), then release `fork-v<new upstream
 version>-ss.1` (or `-ss.<n+1>` when upstream's version did not move).
 Upstream ships about a major a week, so a count of majors behind would call
 for a merge every week: the monthly merge is the rule, and the early trigger
