@@ -11,8 +11,10 @@ are not this code.
 - `.github/workflows/fork-ci.yml` (added): the check every fork pull request
   reports (see Checks).
 - `FORK.md` (added): this file.
-- `packages/dbml-parse` (modified once the built-in settings land): see its
-  `CHANGELOG.md` and `git log upstream/master..master -- packages/dbml-parse`.
+- `packages/dbml-parse` (modified): the built-in settings `collection`,
+  `join`, `nest` and `home`, the ref edit helpers and the renameTable
+  `Metadata` header fix; see its `CHANGELOG.md` and
+  `git log upstream/master..master -- packages/dbml-parse`.
 - The published `package.json` of each package (modified at publish time
   only): name, version, description, repository, homepage, registry, core's
   `@dbml/parse` dependency, `FORK.md` added to `files`, and the lifecycle
