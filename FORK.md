@@ -17,6 +17,18 @@ are not this code.
   `join`, `nest` and `home`, the ref edit helpers and the renameTable
   `Metadata` header fix; see its `CHANGELOG.md` and
   `git log upstream/master..master -- packages/dbml-parse`.
+- `packages/dbml-parse` compiler speed (modified): cached query keys and
+  member sets, and a front matter fast path. Upstream files touched:
+  `src/compiler/index.ts`, `src/compiler/queries/files/fileKind.ts`,
+  `src/core/lexer/lexer.ts`, `src/core/global_modules/index.ts`,
+  `src/core/local_modules/index.ts`, `src/core/types/filepath.ts`,
+  `src/core/types/nodes.ts`, `src/core/types/symbol/symbols.ts` and
+  `src/core/types/symbol/metadata.ts`; added
+  `src/compiler/queries/symbol/nestedSchemaMembers.ts`. **Merge-conflict
+  prone:** `compiler/index.ts` (the query engine) and the `intern()` of
+  `nodes.ts`, `symbols.ts` and `metadata.ts` are upstream's busiest files;
+  on a conflict keep upstream's change and re-apply the fork's cache. The
+  changes return the same results and are meant to go upstream.
 - The published `package.json` of each package (modified at publish time
   only): name, version, description, repository, homepage, registry, core's
   `@dbml/parse` dependency, `FORK.md` added to `files`, and the lifecycle
