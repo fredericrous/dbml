@@ -156,6 +156,7 @@ remove it:
 ```sh
 id=$(gh api repos/fredericrous/dbml/rulesets \
   --jq '.[] | select(.name == "fork check on master") | .id')
+[ -n "$id" ] || echo "no ruleset named 'fork check on master'" >&2
 gh api "repos/fredericrous/dbml/rulesets/$id" --jq '.rules'  # the list omits rules
 gh api -X DELETE "repos/fredericrous/dbml/rulesets/$id"      # remove it
 ```
