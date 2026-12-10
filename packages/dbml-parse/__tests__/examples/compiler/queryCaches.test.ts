@@ -67,7 +67,7 @@ describe('[example] global query cache', () => {
     const { layout, compiler } = setup([[fileA, 'Table users { id int }']]);
     let calls = 0;
     // globalQuery is private: wrap a probe the way the Compiler wraps its own queries
-    const probe = (compiler as unknown as { globalQuery: (fn: () => undefined) => () => undefined }).globalQuery(() => {
+    const probe = compiler['globalQuery'](() => {
       calls += 1;
       return undefined;
     });

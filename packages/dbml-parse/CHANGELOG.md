@@ -57,8 +57,9 @@ error.
 ### Speed
 
 Same results, less work per compile. On a 1 MB model of 11,904 small tables
-the compile takes about 1.8x less CPU and 2.9x less wall time (16 s to 9 s
-CPU, 15-18 s to 5-7 s wall, on a loaded host):
+the compile takes about 1.95x less CPU and 2.5x less wall time (14.0 s to
+7.2 s CPU, 15.5 s to 6.1 s wall, on a loaded host; schema-studio's
+`docs/programmes/schema-studio/t43-assets/` has the bench and the numbers):
 
 - A `Filepath` builds its path, key and interned id once.
 - Nodes, symbols and metadata keep their interned key (private fields, so
