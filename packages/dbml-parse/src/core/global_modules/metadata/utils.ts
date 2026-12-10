@@ -74,8 +74,8 @@ export function metadataFilePrecedence (compiler: Compiler, root: Filepath): Map
 
 /**
   * Whether the element already holds `key` before any Metadata block applies (set inline by its own declaration).
-  * A builtin field is set when a property its `assign` writes already holds a value (`null` is unset, as arch nodes' `note`): the field writes to an empty probe,
-  * and an architecture `settings` map is compared key by key, since `assign` merges into it.
+  * A builtin field is set when a property its `assign` writes already holds a value (`null` is unset, as arch nodes' `note`): the field writes to an empty probe.
+  * An object it writes is compared key by key, since an `assign` may merge into an existing map (arch `toSettings` in `registries.ts`).
   * A custom key is set when the element's `metadata` holds it, case-insensitively.
   */
 function isSetInline<T extends MetadataTarget> (
@@ -94,8 +94,8 @@ function isSetInline<T extends MetadataTarget> (
   return Object.entries(probe).some(([prop, written]) => {
     const before = current[prop];
     if (before === undefined || before === null) return false;
-    if (prop === 'settings' && isPlainObject(written) && isPlainObject(before)) {
-      return Object.keys(written).some((settingKey) => before[settingKey] !== undefined && before[settingKey] !== null);
+    if (isPlainObject(written) && isPlainObject(before)) {
+      return Object.keys(written).some((innerKey) => before[innerKey] !== undefined && before[innerKey] !== null);
     }
     return true;
   });
@@ -150,12 +150,12 @@ export function attachCustomMetadata<T extends MetadataTarget> (
   for (const block of blocks) {
     for (const [originalKey, entry] of Object.entries(block)) {
       const lowerCaseKey = originalKey.toLowerCase();
-      if (lowerCaseKey in lowerKeyMap) overrides.push({ key: originalKey, token: entry.token, from: 'metadata' });
+      if (Object.prototype.hasOwnProperty.call(lowerKeyMap, lowerCaseKey)) overrides.push({ key: originalKey, token: entry.token, from: 'metadata' });
       else if (isSetInline(targetElement, lowerCaseKey, entry, fieldsRegistry)) overrides.push({ key: originalKey, token: entry.token, from: 'inline' });
       lowerKeyMap[lowerCaseKey] = { originalKey, entry };
     }
   }
-  if (overrides.length) (targetElement as Partial<MetadataTarget>).overrides = overrides;
+  if (overrides.length) targetElement.overrides = overrides;
 
   // Start value is inline metadata (interpreted at element interpreter), then metadata in custom block override keys with same lowercase value
   const mergedMetadata: Record<string, { originalKey: string; entry: CustomMetadataValue }> = targetElement.metadata

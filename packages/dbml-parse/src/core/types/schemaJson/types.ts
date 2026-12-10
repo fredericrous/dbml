@@ -24,6 +24,11 @@ export interface MetadataOverride {
   from: 'inline' | 'metadata';
 }
 
+/** Every Metadata target carries the values a block replaced on it (fork); absent when none */
+export interface MetadataOverridable {
+  overrides?: MetadataOverride[];
+}
+
 export type Color = `#${string}` | typeof NONE_COLOR;
 
 export enum AliasKind {
@@ -115,7 +120,7 @@ export type ArchSettings = Record<string, ArchSettingValue>;
 
 // `Server "API 1" as api1 { ... }`. The handle (`alias`, or `name` when there is none) is unique per role;
 // an alias is unique among every handle.
-export interface ArchNode {
+export interface ArchNode extends MetadataOverridable {
   name: string;
   alias: string | null;
   // The role's declared spelling
@@ -127,8 +132,6 @@ export interface ArchNode {
   // The built-in settings as written: type, icon, color, style
   settings: ArchSettings;
   metadata: CustomMetadata;
-  /** The values a Metadata block replaced on this element (fork); absent when none */
-  overrides?: MetadataOverride[];
   note: {
     value: string;
     token: TokenPosition;
@@ -136,7 +139,7 @@ export interface ArchNode {
   token: TokenPosition;
 }
 
-export interface ArchGroup {
+export interface ArchGroup extends MetadataOverridable {
   name: string;
   alias: string | null;
   // The members this group owns, in written order: handle and role (`Group` for a group, `Note` for a sticky note)
@@ -144,8 +147,6 @@ export interface ArchGroup {
   // The built-in settings as written: color, style, label, stacked
   settings: ArchSettings;
   metadata: CustomMetadata;
-  /** The values a Metadata block replaced on this element (fork); absent when none */
-  overrides?: MetadataOverride[];
   note: {
     value: string;
     token: TokenPosition;
@@ -177,7 +178,7 @@ export interface MasterDatabase {
   files: Record<string, Database>;
 }
 
-export interface Table {
+export interface Table extends MetadataOverridable {
   name: string;
   schemaName: string | null;
   alias: string | null;
@@ -196,18 +197,14 @@ export interface Table {
   /** `[join]`: a join table between two collections */
   join?: boolean;
   metadata?: CustomMetadata;
-  /** The values a Metadata block replaced on this element (fork); absent when none */
-  overrides?: MetadataOverride[];
 }
 
-export interface Note {
+export interface Note extends MetadataOverridable {
   name: string;
   content: string;
   token: TokenPosition;
   color?: Color;
   metadata?: CustomMetadata;
-  /** The values a Metadata block replaced on this element (fork); absent when none */
-  overrides?: MetadataOverride[];
 }
 
 export interface ColumnType {
@@ -223,7 +220,7 @@ export interface ColumnType {
   isEnum?: boolean;
 }
 
-export interface Column {
+export interface Column extends MetadataOverridable {
   name: string;
   type: ColumnType;
   token: TokenPosition;
@@ -243,8 +240,6 @@ export interface Column {
     token: TokenPosition;
   };
   metadata?: CustomMetadata;
-  /** The values a Metadata block replaced on this element (fork); absent when none */
-  overrides?: MetadataOverride[];
 }
 
 export interface Index {
@@ -283,7 +278,7 @@ export interface InlineRef {
   home?: boolean;
 }
 
-export interface Ref {
+export interface Ref extends MetadataOverridable {
   schemaName: string | null;
   name: string | null;
   endpoints: RefEndpointPair;
@@ -300,8 +295,6 @@ export interface Ref {
   /** `[home]`: this ref's parent is the collection's home parent */
   home?: boolean;
   metadata?: CustomMetadata;
-  /** The values a Metadata block replaced on this element (fork); absent when none */
-  overrides?: MetadataOverride[];
   token: TokenPosition;
 }
 
@@ -315,7 +308,7 @@ export interface RefEndpoint {
   token: TokenPosition;
 }
 
-export interface Dep {
+export interface Dep extends MetadataOverridable {
   schemaName: string | null;
   name: string | null;
   edges: DepEdge[];
@@ -325,8 +318,6 @@ export interface Dep {
     token: TokenPosition;
   };
   metadata?: CustomMetadata;
-  /** The values a Metadata block replaced on this element (fork); absent when none */
-  overrides?: MetadataOverride[];
   token: TokenPosition;
 }
 
@@ -371,7 +362,7 @@ export interface EnumField {
   };
 }
 
-export interface TableGroup {
+export interface TableGroup extends MetadataOverridable {
   name: string | null;
   schemaName: string | null;
   tables: TableGroupField[];
@@ -382,8 +373,6 @@ export interface TableGroup {
     token: TokenPosition;
   };
   metadata?: CustomMetadata;
-  /** The values a Metadata block replaced on this element (fork); absent when none */
-  overrides?: MetadataOverride[];
 }
 
 export interface TableGroupField {

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import Compiler from '@/compiler/index';
 import { MemoryProjectLayout } from '@/compiler/projectLayout/layout';
 import { DEFAULT_ENTRY } from '@/constants';
+import { Filepath } from '@/core/types/filepath';
+import type { Database, MetadataOverride } from '@/core/types/schemaJson';
 
 function compile (dbml: string) {
   const layout = new MemoryProjectLayout();
@@ -13,10 +15,23 @@ function compile (dbml: string) {
   return { db: compiler.parse.rawDb(DEFAULT_ENTRY)!, dbml };
 }
 
+// An architecture file: its nodes and groups are in the interpreted database
+function compileArch (source: string): Database {
+  const entry = Filepath.from('/main.arch.dbml');
+  const layout = new MemoryProjectLayout();
+  layout.setSource(entry, `---\ndiagram_type: arch\n---\n${source}`);
+  const compiler = new Compiler(layout);
+  const interpreted = compiler.interpretFile(entry);
+  expect(interpreted.getErrors()).toEqual([]);
+  return interpreted.getValue() as Database;
+}
+
 // The overrides without their positions, plus the text each token points at
-function summary (overrides: { key: string; from: string; token: { start: { offset: number }; end: { offset: number } } }[] | undefined, dbml: string) {
+function summary (overrides: readonly MetadataOverride[] | undefined, dbml: string) {
   return overrides?.map(({ key, from, token }) => ({ key, from, text: dbml.slice(token.start.offset, token.end.offset) }));
 }
+
+const keysAndSources = (overrides: readonly MetadataOverride[] | undefined) => overrides?.map(({ key, from }) => ({ key, from }));
 
 const TABLES = `Table a { id int [pk] }
 Table b { a_id int }
@@ -60,7 +75,7 @@ Metadata ref r { nest: 'z' }
 Metadata ref r { nest: 'y' }
 Metadata ref r { nest: 'z' }
 `);
-    expect(db.refs[0].overrides?.map(({ key, from }) => ({ key, from }))).toEqual([
+    expect(keysAndSources(db.refs[0].overrides)).toEqual([
       { key: 'nest', from: 'inline' },
       { key: 'nest', from: 'metadata' },
     ]);
@@ -71,7 +86,7 @@ Metadata ref r { nest: 'z' }
 Metadata ref r { home: false }
 `);
     expect(db.refs[0].home).toBe(false);
-    expect(db.refs[0].overrides?.map(({ key, from }) => ({ key, from }))).toEqual([{ key: 'home', from: 'inline' }]);
+    expect(keysAndSources(db.refs[0].overrides)).toEqual([{ key: 'home', from: 'inline' }]);
   });
 });
 
@@ -81,21 +96,21 @@ describe('Metadata overrides on other targets', () => {
 Metadata table t { note: 'block' }
 `);
     expect(db.tables[0].note?.value).toBe('block');
-    expect(db.tables[0].overrides?.map(({ key, from }) => ({ key, from }))).toEqual([{ key: 'note', from: 'inline' }]);
+    expect(keysAndSources(db.tables[0].overrides)).toEqual([{ key: 'note', from: 'inline' }]);
   });
 
   it('records a headercolor whose property name differs from its key', () => {
     const { db } = compile(`Table t [headercolor: #111111] { id int }
 Metadata table t { headercolor: #222222 }
 `);
-    expect(db.tables[0].overrides?.map(({ key, from }) => ({ key, from }))).toEqual([{ key: 'headercolor', from: 'inline' }]);
+    expect(keysAndSources(db.tables[0].overrides)).toEqual([{ key: 'headercolor', from: 'inline' }]);
   });
 
   it('records a custom key set inline and in a block, case-insensitively', () => {
     const { db } = compile(`Table t [ss_owner: 'a'] { id int }
 Metadata table t { SS_OWNER: 'b' }
 `);
-    expect(db.tables[0].overrides?.map(({ key, from }) => ({ key, from }))).toEqual([{ key: 'SS_OWNER', from: 'inline' }]);
+    expect(keysAndSources(db.tables[0].overrides)).toEqual([{ key: 'SS_OWNER', from: 'inline' }]);
   });
 
   it('records nothing for a table whose block sets keys it did not have', () => {
@@ -115,6 +130,73 @@ Metadata column t.id { note: 'block' }
 `);
     const column = db.tables[0].fields[0];
     expect(column.note?.value).toBe('block');
-    expect(column.overrides?.map(({ key, from }) => ({ key, from }))).toEqual([{ key: 'note', from: 'inline' }]);
+    expect(keysAndSources(column.overrides)).toEqual([{ key: 'note', from: 'inline' }]);
+  });
+
+  it('records a dep note set inline and in a block', () => {
+    const { db } = compile(`Table a { id int }
+Table b { id int }
+Dep d: a -> b [note: 'inline']
+Metadata dep d {
+  note: 'block'
+}
+`);
+    expect(keysAndSources(db.deps[0].overrides)).toEqual([{ key: 'note', from: 'inline' }]);
+  });
+
+  it('records a table group color set inline and in a block', () => {
+    const { db } = compile(`Table a { id int }
+TableGroup g [color: #111111] { a }
+Metadata tablegroup g {
+  color: #222222
+}
+`);
+    expect(keysAndSources(db.tableGroups[0].overrides)).toEqual([{ key: 'color', from: 'inline' }]);
+  });
+
+  it('records a sticky note color set inline and in a block', () => {
+    const { db } = compile(`Note memo [color: #111111] {
+  'hello'
+}
+Metadata note memo {
+  color: #222222
+}
+`);
+    expect(keysAndSources(db.notes[0].overrides)).toEqual([{ key: 'color', from: 'inline' }]);
+  });
+});
+
+describe('Metadata overrides on architecture elements', () => {
+  it('records nothing for a block that sets settings the node did not have, though the node starts with settings and a null note', () => {
+    const db = compileArch(`Server api [color: #111111]
+Metadata api {
+  style: dashed
+  note: 'block'
+}
+`);
+    const node = db.nodes!.find((n) => n.name === 'api')!;
+    expect(node.settings.style).toBe('dashed');
+    expect('overrides' in node).toBe(false);
+  });
+
+  it('records a node color set inline and in a block', () => {
+    const db = compileArch(`Server api [color: #111111]
+Metadata api {
+  color: #222222
+}
+`);
+    const node = db.nodes!.find((n) => n.name === 'api')!;
+    expect(keysAndSources(node.overrides)).toEqual([{ key: 'color', from: 'inline' }]);
+  });
+
+  it('records a group setting set inline and in a block', () => {
+    const db = compileArch(`Server api
+Group g [stacked] { api }
+Metadata g {
+  stacked: false
+}
+`);
+    const group = db.groups!.find((g) => g.name === 'g')!;
+    expect(keysAndSources(group.overrides)).toEqual([{ key: 'stacked', from: 'inline' }]);
   });
 });
