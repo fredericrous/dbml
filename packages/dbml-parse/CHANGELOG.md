@@ -25,6 +25,17 @@ were free-form keys before and compiled with any scalar value; now a value of
 another shape (`[join: 'x']`, `[nest]` on a column with no `ref:`) is an
 error.
 
+### Metadata overrides
+
+- A `Metadata` block that sets a key its target already had now leaves a
+  trace: the element's `overrides` array gets `{ key, token, from }`, with
+  `key` as the block wrote it, `token` the block entry's position and `from`
+  what it replaced, `'inline'` (the element's own setting or metadata) or
+  `'metadata'` (an earlier block's). The block's value still wins, as before.
+  An element with no such clash has no `overrides` property, so its
+  `rawDb` output is unchanged. Holds for every Metadata target (table,
+  column, ref, dep, table group, note, arch node and group).
+
 ### Edit helpers
 
 - `updateElementSetting` on a ref edits `nest`/`home` of an inline ref in its

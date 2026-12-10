@@ -1,3 +1,4 @@
+// Modified by fredericrous/dbml, 2026: a node or group keeps the `overrides` its Metadata blocks recorded.
 import type Compiler from '@/compiler';
 import { resolveArchType } from '@/core/arch';
 import {
@@ -203,6 +204,7 @@ export function interpretElement (
         settings: element.settings!,
         metadata: element.metadata ?? {},
         note: element.note ?? null,
+        ...(element.overrides ? { overrides: element.overrides } : {}),
         token,
       },
       [],
@@ -240,6 +242,7 @@ export function interpretElement (
       settings: settings!,
       metadata: element.metadata ?? {},
       note: element.note ?? null,
+      ...(element.overrides ? { overrides: element.overrides } : {}),
       token,
     },
     [],

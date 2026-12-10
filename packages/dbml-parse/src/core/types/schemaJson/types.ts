@@ -1,4 +1,4 @@
-// Modified by fredericrous/dbml, 2026: typed collection, join, nest and home fields.
+// Modified by fredericrous/dbml, 2026: typed collection, join, nest and home fields; Metadata overrides.
 import { NONE_COLOR } from '@/constants';
 import type { Filepath } from '../filepath';
 import type { Position } from '../position';
@@ -13,6 +13,21 @@ export interface CustomMetadataValue {
   token: TokenPosition;
 }
 export type CustomMetadata = Record<string, CustomMetadataValue>;
+
+/**
+  * A value a `Metadata` block replaced on its target (fork): the overriding entry's key as written and position,
+  * and what it replaced, the element's own (`inline`) value or an earlier block's (`metadata`). The block's value still wins.
+  */
+export interface MetadataOverride {
+  key: string;
+  token: TokenPosition;
+  from: 'inline' | 'metadata';
+}
+
+/** Every Metadata target carries the values a block replaced on it (fork); absent when none */
+export interface MetadataOverridable {
+  overrides?: MetadataOverride[];
+}
 
 export type Color = `#${string}` | typeof NONE_COLOR;
 
@@ -105,7 +120,7 @@ export type ArchSettings = Record<string, ArchSettingValue>;
 
 // `Server "API 1" as api1 { ... }`. The handle (`alias`, or `name` when there is none) is unique per role;
 // an alias is unique among every handle.
-export interface ArchNode {
+export interface ArchNode extends MetadataOverridable {
   name: string;
   alias: string | null;
   // The role's declared spelling
@@ -124,7 +139,7 @@ export interface ArchNode {
   token: TokenPosition;
 }
 
-export interface ArchGroup {
+export interface ArchGroup extends MetadataOverridable {
   name: string;
   alias: string | null;
   // The members this group owns, in written order: handle and role (`Group` for a group, `Note` for a sticky note)
@@ -163,7 +178,7 @@ export interface MasterDatabase {
   files: Record<string, Database>;
 }
 
-export interface Table {
+export interface Table extends MetadataOverridable {
   name: string;
   schemaName: string | null;
   alias: string | null;
@@ -184,7 +199,7 @@ export interface Table {
   metadata?: CustomMetadata;
 }
 
-export interface Note {
+export interface Note extends MetadataOverridable {
   name: string;
   content: string;
   token: TokenPosition;
@@ -205,7 +220,7 @@ export interface ColumnType {
   isEnum?: boolean;
 }
 
-export interface Column {
+export interface Column extends MetadataOverridable {
   name: string;
   type: ColumnType;
   token: TokenPosition;
@@ -263,7 +278,7 @@ export interface InlineRef {
   home?: boolean;
 }
 
-export interface Ref {
+export interface Ref extends MetadataOverridable {
   schemaName: string | null;
   name: string | null;
   endpoints: RefEndpointPair;
@@ -293,7 +308,7 @@ export interface RefEndpoint {
   token: TokenPosition;
 }
 
-export interface Dep {
+export interface Dep extends MetadataOverridable {
   schemaName: string | null;
   name: string | null;
   edges: DepEdge[];
@@ -347,7 +362,7 @@ export interface EnumField {
   };
 }
 
-export interface TableGroup {
+export interface TableGroup extends MetadataOverridable {
   name: string | null;
   schemaName: string | null;
   tables: TableGroupField[];
