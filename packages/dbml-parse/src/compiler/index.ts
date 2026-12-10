@@ -43,6 +43,7 @@ import { validateFile } from './queries/pipeline/validate';
 import { parseFile, parseProject } from './queries/pipeline/parse';
 import { lookupMembers, symbolMembersLookupMap } from './queries/symbol/lookupMembers';
 import { symbolAliases } from './queries/symbol/symbolAliases';
+import { nestedSchemaMembers } from './queries/symbol/nestedSchemaMembers';
 import {
   resolutionIndex, symbolMetadata, symbolParents, symbolReferences,
 } from './queries/resolutionIndex';
@@ -313,6 +314,7 @@ export default class Compiler {
   symbolParents = this.globalQuery(symbolParents);
   symbolMetadata = this.globalQuery(symbolMetadata);
   symbolAliases = this.globalQuery(symbolAliases);
+  nestedSchemaMembers = this.globalQuery(nestedSchemaMembers);
   symbolUses = this.globalQuery(symbolUses);
 
   fileDependencies = this.localQuery(fileDependencies);

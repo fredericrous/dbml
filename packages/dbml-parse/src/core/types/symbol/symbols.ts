@@ -195,12 +195,7 @@ export class SchemaSymbol extends NodeSymbol {
 
   // Whether a symbol is in some nested schema
   inNestedSchema (compiler: Compiler, nodeSymbol: NodeSymbol): boolean {
-    const members = this.members(compiler);
-    if (members.some((m) => m.originalSymbol === nodeSymbol.originalSymbol)) return true;
-    for (const m of members) {
-      if (m instanceof SchemaSymbol && m.inNestedSchema(compiler, nodeSymbol)) return true;
-    }
-    return false;
+    return compiler.nestedSchemaMembers(this).has(nodeSymbol.originalSymbol);
   }
 }
 
@@ -1031,12 +1026,7 @@ export class ProgramSymbol extends NodeSymbol {
 
   // Whether a symbol is in this program or some nested schema
   inNestedSchema (compiler: Compiler, nodeSymbol: NodeSymbol): boolean {
-    const members = this.members(compiler);
-    if (members.some((m) => m.originalSymbol === nodeSymbol.originalSymbol)) return true;
-    for (const m of members) {
-      if (m instanceof SchemaSymbol && m.inNestedSchema(compiler, nodeSymbol)) return true;
-    }
-    return false;
+    return compiler.nestedSchemaMembers(this).has(nodeSymbol.originalSymbol);
   }
 }
 
