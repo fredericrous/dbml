@@ -85,8 +85,21 @@ export class SyntaxNode implements Internable<InternedSyntaxNode> {
     this.end = this.endPos.offset;
   }
 
+  // The interned key, built once: a fresh template string per call costs a flatten and a hash on
+  // every cache lookup. Rebuilt if `filepath` or `id` is reassigned. Private, so field-by-field
+  // comparisons (`toEqual`, snapshots) do not see it.
+  #internKey?: InternedSyntaxNode;
+  #internFilepath?: string;
+  #internId?: number;
+
   intern (): InternedSyntaxNode {
-    return `node@${this.filepath.intern()}:${this.id}`;
+    const filepath = this.filepath.intern();
+    if (this.#internKey === undefined || this.#internFilepath !== filepath || this.#internId !== this.id) {
+      this.#internKey = `node@${filepath}:${this.id}`;
+      this.#internFilepath = filepath;
+      this.#internId = this.id;
+    }
+    return this.#internKey;
   }
 
   // Walk up the tree to find the nearest enclosing element or program

@@ -75,8 +75,19 @@ export abstract class NodeSymbol implements Internable<InternedNodeSymbol> {
     return this.originalSymbol.filepath;
   }
 
+  // The interned key, built once (see SyntaxNode.intern); rebuilt if `filepath` or `id` is reassigned.
+  #internKey?: InternedNodeSymbol;
+  #internFilepath?: string;
+  #internId?: number;
+
   intern (): InternedNodeSymbol {
-    return `symbol@${this.filepath.intern()}:${this.id}` as InternedNodeSymbol;
+    const filepath = this.filepath.intern();
+    if (this.#internKey === undefined || this.#internFilepath !== filepath || this.#internId !== this.id) {
+      this.#internKey = `symbol@${filepath}:${this.id}` as InternedNodeSymbol;
+      this.#internFilepath = filepath;
+      this.#internId = this.id;
+    }
+    return this.#internKey;
   }
 
   isKind (...kinds: SymbolKind[]): boolean {
