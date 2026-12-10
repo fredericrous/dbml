@@ -1,11 +1,15 @@
+// Modified by fredericrous/dbml, 2026: the garbage-input property asserts through validate, and pins `_:#`.
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import {
   dbmlSchemaArbitrary, tableArbitrary, enumArbitrary, tablePartialArbitrary, partialInjectionArbitrary,
 } from '../utils/arbitraries';
 import { isEqual } from 'lodash-es';
-import { parse, print, lex } from '../utils';
+import {
+  parse, print, lex, validate,
+} from '../utils';
 import { SyntaxNodeKind, BlockExpressionNode } from '@/core/types/nodes';
+import { CompileErrorCode } from '@/core/types/errors';
 
 const PROPERTY_TEST_CONFIG = {
   numRuns: 50,
@@ -413,13 +417,29 @@ describe('[property] parser - negative tests', () => {
 
     fc.assert(
       fc.property(garbage, (source: string) => {
-        const result = parse(source);
+        // Parse plus validate, not parse alone: `_` starts an identifier, so
+        // `_:#` or `_{}` is a well-formed element declaration (a Custom
+        // element) that only the validator rejects outside a Project.
+        const result = validate(source);
 
-        // Garbage input should not produce valid elements
-        // (body may have error recovery nodes but no valid declarations)
+        // Garbage input is never a valid program: it fails at parse or at validate
         expect(result.getErrors().length).toBeGreaterThan(0);
       }),
-      EXTENDED_CONFIG,
+      // the two known parse-clean garbage inputs run on every run
+      { ...EXTENDED_CONFIG, examples: [['_:#'], ['_{}']] },
     );
+  });
+
+  it('`_:#` parses as one element declaration', () => {
+    const result = parse('_:#');
+
+    expect(result.getErrors()).toHaveLength(0);
+    expect(result.getValue().ast.body).toMatchObject([{ kind: SyntaxNodeKind.ELEMENT_DECLARATION }]);
+  });
+
+  it('`_:#` is rejected by validate', () => {
+    const codes = validate('_:#').getErrors().map((e) => e.code);
+
+    expect(codes).toContain(CompileErrorCode.INVALID_CUSTOM_CONTEXT);
   });
 });

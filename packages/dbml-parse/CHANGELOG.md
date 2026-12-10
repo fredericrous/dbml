@@ -77,3 +77,11 @@ the compile takes about 1.95x less CPU and 2.5x less wall time (14.0 s to
   headers (plain or schema-qualified) with their table.
 - A file first compiled while missing (an unresolved `use`) is parsed again
   once it is added; the importer no longer reports its tables missing.
+
+### Tests
+
+- The property test "should not produce valid elements for garbage input"
+  asserts through parse plus validate: `_:#` and `_{}` are well-formed
+  element declarations (`_` starts an identifier) that only the validator
+  rejects, so the parse-only assertion failed at random. Both run as fixed
+  examples, and `_:#` has its own regression tests.
