@@ -156,9 +156,9 @@ remove it:
 ```sh
 id=$(gh api repos/fredericrous/dbml/rulesets \
   --jq '.[] | select(.name == "fork check on master") | .id')
-[ -n "$id" ] || echo "no ruleset named 'fork check on master'" >&2
-gh api "repos/fredericrous/dbml/rulesets/$id" --jq '.rules'  # the list omits rules
-gh api -X DELETE "repos/fredericrous/dbml/rulesets/$id"      # remove it
+# ${id:?} stops each call when no ruleset of that name exists
+gh api "repos/fredericrous/dbml/rulesets/${id:?no such ruleset}" --jq '.rules'  # the list omits rules
+gh api -X DELETE "repos/fredericrous/dbml/rulesets/${id:?no such ruleset}"     # remove it
 ```
 
 The parse fuzz tests run past vitest's 5 s default test timeout on a loaded
