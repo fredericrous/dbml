@@ -8,6 +8,12 @@ import {
 } from '@/core/types/tokens';
 import { isAlphaNumeric, isAlphaOrUnderscore, isDigit } from '@/core/utils/chars';
 
+// Whether `source` opens with a `---` fence: the only text the lexer can turn into a front matter token.
+// The compiler asks it to skip lexing a file just to learn it has no front matter (see isArchFile).
+export function mayHaveFrontMatter (source: string | undefined): boolean {
+  return !!source && source.startsWith('---') && (source[3] === '\n' || source[3] === '\r');
+}
+
 export default class Lexer {
   private start: Position = {
     offset: 0,
@@ -36,9 +42,7 @@ export default class Lexer {
 
   // Consumed character by character so `line` and `column` keep counting.
   private scanFrontMatter (): void {
-    if (!this.text.startsWith('---')) return;
-    const afterFence = this.text[3];
-    if (afterFence !== '\n' && afterFence !== '\r') return;
+    if (!mayHaveFrontMatter(this.text)) return;
 
     const closing = this.text.indexOf('\n---', 3);
     if (closing === -1) return; // an unterminated fence is not front matter, it is just text

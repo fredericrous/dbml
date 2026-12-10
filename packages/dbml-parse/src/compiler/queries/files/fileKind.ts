@@ -1,5 +1,5 @@
 import type Compiler from '@/compiler';
-import Lexer from '@/core/lexer/lexer';
+import Lexer, { mayHaveFrontMatter } from '@/core/lexer/lexer';
 import type { Filepath } from '@/core/types/filepath';
 import { SyntaxTokenKind } from '@/core/types/tokens';
 
@@ -26,6 +26,7 @@ export function readFrontMatter (block: string): Record<string, string> {
 // Lex the file and extract front matter key-value pairs from the first non-trivia token
 export function frontMatter (this: Compiler, filepath: Filepath): Record<string, string> {
   const source = this.getSource(filepath) ?? '';
+  if (!mayHaveFrontMatter(source)) return {};
   const tokens = new Lexer(source, filepath).lex().getValue();
   const first = tokens[0];
   if (first?.kind === SyntaxTokenKind.FRONT_MATTER) {
@@ -37,4 +38,10 @@ export function frontMatter (this: Compiler, filepath: Filepath): Record<string,
 // Determine whether a file is a DBML or architecture file from its front matter
 export function fileKind (this: Compiler, filepath: Filepath): FileKind {
   return isArchDiagramType(this.frontMatter(filepath).diagram_type) ? 'arch' : 'dbml';
+}
+
+// Whether `filepath` is an architecture file. The module dispatchers ask this on every call, so a file
+// without a front matter fence answers 'no' without running the fileKind query.
+export function isArchFile (compiler: Compiler, filepath: Filepath): boolean {
+  return mayHaveFrontMatter(compiler.getSource(filepath)) && compiler.fileKind(filepath) === 'arch';
 }

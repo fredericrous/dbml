@@ -4,6 +4,7 @@ import {
 } from '@/core/types/module';
 import type { SyntaxNode } from '@/core/types/nodes';
 import Report from '@/core/types/report';
+import { isArchFile } from '@/compiler/queries/files/fileKind';
 import { checksModule } from './checks';
 import { customModule } from './custom';
 import { depModule } from './dep';
@@ -59,7 +60,7 @@ function dispatch<K extends keyof LocalModule> (
   node: SyntaxNode,
   ...args: unknown[]
 ): ReturnType<NonNullable<LocalModule[K]>> | Report<PassThrough> {
-  const list = !compiler.explicitModules && compiler.fileKind(node.filepath) === 'arch' ? archModules : modules;
+  const list = !compiler.explicitModules && isArchFile(compiler, node.filepath) ? archModules : modules;
   for (const module of list) {
     const fn = module[method] as any;
     if (fn) {
