@@ -1,4 +1,4 @@
-// Modified by fredericrous/dbml, 2026: a column's nest and home go to its inline ref.
+// Modified by fredericrous/dbml, 2026: a column's nest and home go to its inline ref; a block on an injected column is traced in `unappliedMetadata`.
 import { partition } from 'lodash-es';
 import Compiler from '@/compiler';
 import { CompileError, CompileErrorCode } from '@/core/types/errors';
@@ -16,7 +16,7 @@ import {
   type DepDirection,
 } from '@/core/types/schemaJson';
 import type { Filepath } from '@/core/types/filepath';
-import { SymbolKind } from '@/core/types/symbol';
+import { NodeSymbol, SymbolKind } from '@/core/types/symbol';
 import { RefMetadata } from '@/core/types/symbol/metadata';
 import type { ColumnSymbol, TableSymbol } from '@/core/types/symbol/symbols';
 import { ProgramSymbol } from '@/core/types/symbol/symbols';
@@ -29,7 +29,7 @@ import {
   extractElementName, getTokenPosition, normalizeNote, processColumnType,
 } from '@/core/utils/interpret';
 import { assignInlineMetadata, extractCustomInlineMetadata } from '../../utils/interpret';
-import { attachCustomMetadata } from '../metadata/utils';
+import { attachCustomMetadata, metadataBlocksFor } from '../metadata/utils';
 import { inlineRefFields } from '@/core/utils/inlineRefSettings';
 import { COLUMN_METADATA_FIELDS, TABLE_METADATA_FIELDS } from '../metadata/registries';
 import { getProgramSymbol } from '../utils';
@@ -128,8 +128,25 @@ export class TableInterpreter {
     for (const member of members) {
       if (!member.isKind(SymbolKind.Column)) continue;
       const column = this.table.fields!.find((f) => f.name === member.name);
-      if (!column) continue;
+      if (!column) {
+        this.traceUnappliedMetadata(member);
+        continue;
+      }
       attachCustomMetadata(this.compiler, column, member, COLUMN_METADATA_FIELDS, this.filepath);
+    }
+  }
+
+  /**
+    * Fork: a column a `~partial` injected has no field of the table's own, so a `Metadata column` block aimed at it
+    * applies nowhere (upstream drops it). Record each key it sets in `unappliedMetadata`, so a consumer can say so.
+    */
+  private traceUnappliedMetadata (member: NodeSymbol) {
+    const name = member.name;
+    if (name === undefined) return;
+    for (const block of metadataBlocksFor(this.compiler, member, this.filepath)) {
+      for (const [key, entry] of Object.entries(block)) {
+        (this.table.unappliedMetadata ??= []).push({ column: name, key, token: entry.token });
+      }
     }
   }
 

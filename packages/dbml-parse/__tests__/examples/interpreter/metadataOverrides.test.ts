@@ -200,3 +200,80 @@ Metadata g {
     expect(keysAndSources(group.overrides)).toEqual([{ key: 'stacked', from: 'inline' }]);
   });
 });
+
+describe('Metadata blocks on a column a TablePartial injected', () => {
+  const PARTIAL = `TablePartial base [note: 'p'] {
+  created_at timestamp [note: 'from base']
+}
+`;
+
+  it('records each key in unappliedMetadata and applies it nowhere, as upstream', () => {
+    const before = compile(`${PARTIAL}Table orders {
+  id int
+  ~base
+}
+`).db;
+    const { db, dbml } = compile(`${PARTIAL}Table orders {
+  id int
+  ~base
+}
+Metadata column orders.created_at {
+  note: 'x'
+  ss_pii: true
+}
+`);
+    const table = db.tables[0];
+    expect(table.unappliedMetadata?.map(({ column, key, token }) => ({ column, key, text: dbml.slice(token.start.offset, token.end.offset) }))).toEqual([
+      { column: 'created_at', key: 'note', text: "note: 'x'" },
+      { column: 'created_at', key: 'ss_pii', text: 'ss_pii: true' },
+    ]);
+    expect(table.fields).toEqual(before.tables[0].fields);
+    expect(table.note).toEqual(before.tables[0].note);
+    expect(db.tablePartials).toEqual(before.tablePartials);
+  });
+
+  it('records one entry per block when two blocks set the same key', () => {
+    const { db } = compile(`${PARTIAL}Table orders {
+  id int
+  ~base
+}
+Metadata column orders.created_at {
+  note: 'x'
+}
+Metadata column orders.created_at {
+  note: 'y'
+}
+`);
+    expect(db.tables[0].unappliedMetadata?.map(({ column, key }) => ({ column, key }))).toEqual([
+      { column: 'created_at', key: 'note' },
+      { column: 'created_at', key: 'note' },
+    ]);
+  });
+
+  it('applies a block to the table\'s own column of the same name, and records nothing', () => {
+    const { db } = compile(`${PARTIAL}Table orders {
+  id int
+  created_at timestamp
+  ~base
+}
+Metadata column orders.created_at {
+  note: 'x'
+}
+`);
+    const table = db.tables[0];
+    expect('unappliedMetadata' in table).toBe(false);
+    expect(table.fields.find((f) => f.name === 'created_at')?.note?.value).toBe('x');
+  });
+
+  it('records nothing when no block targets an injected column', () => {
+    const { db } = compile(`${PARTIAL}Table orders {
+  id int
+  ~base
+}
+Metadata table orders {
+  note: 'x'
+}
+`);
+    expect('unappliedMetadata' in db.tables[0]).toBe(false);
+  });
+});

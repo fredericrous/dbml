@@ -17,6 +17,11 @@ are not this code.
   `join`, `nest` and `home`, the ref edit helpers and the renameTable
   `Metadata` header fix; see its `CHANGELOG.md` and
   `git log upstream/master..master -- packages/dbml-parse`.
+- `packages/dbml-parse` Metadata traces (modified): `overrides` on every
+  Metadata target and `unappliedMetadata` on a table (blocks aimed at an
+  injected column), in `src/core/global_modules/metadata/utils.ts` and
+  `src/core/global_modules/table/interpret.ts`; carry both on every upstream
+  merge of those files.
 - `packages/dbml-parse` compiler speed (modified): cached query keys and
   member sets, and a front matter fast path. Upstream files touched:
   `src/compiler/index.ts`, `src/compiler/queries/files/fileKind.ts`,

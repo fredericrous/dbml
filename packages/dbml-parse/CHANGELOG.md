@@ -35,6 +35,11 @@ error.
   An element with no such clash has no `overrides` property, so its
   `rawDb` output is unchanged. Holds for every Metadata target (table,
   column, ref, dep, table group, note, arch node and group).
+- A `Metadata column` block aimed at a column a `~partial` injected applies
+  nowhere, as upstream (the table holds no field of its own for it). Each key
+  such a block sets is now recorded on the table's `unappliedMetadata` array
+  as `{ column, key, token }`, so a consumer can say the block has no effect.
+  A table with no such block has no `unappliedMetadata` property.
 
 ### Edit helpers
 
