@@ -192,7 +192,8 @@ export default class Compiler {
             : args.map((a) => intern(a)).join('\0');
 
         const cached = subCache.get(argKey);
-        if (cached) {
+        // `has` as well, so a query whose result is falsy (undefined, false, 0, '') is cached too
+        if (cached !== undefined || subCache.has(argKey)) {
           if (cached === COMPUTING) {
             throw new Error(`Cycle detected in query: ${fn.name}(${argKey})`);
           }
