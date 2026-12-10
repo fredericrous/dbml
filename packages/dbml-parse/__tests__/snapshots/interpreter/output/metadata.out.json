@@ -218,6 +218,25 @@
           },
           "value": "this will override"
         },
+        "overrides": [
+          {
+            "from": "metadata",
+            "key": "note",
+            "token": {
+              "end": {
+                "column": 29,
+                "line": 30,
+                "offset": 348
+              },
+              "filepath": "/main.dbml",
+              "start": {
+                "column": 3,
+                "line": 30,
+                "offset": 322
+              }
+            }
+          }
+        ],
         "token": {
           "end": {
             "column": 2,

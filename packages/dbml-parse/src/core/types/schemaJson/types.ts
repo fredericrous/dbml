@@ -1,4 +1,4 @@
-// Modified by fredericrous/dbml, 2026: typed collection, join, nest and home fields.
+// Modified by fredericrous/dbml, 2026: typed collection, join, nest and home fields; Metadata overrides.
 import { NONE_COLOR } from '@/constants';
 import type { Filepath } from '../filepath';
 import type { Position } from '../position';
@@ -13,6 +13,16 @@ export interface CustomMetadataValue {
   token: TokenPosition;
 }
 export type CustomMetadata = Record<string, CustomMetadataValue>;
+
+/**
+  * A value a `Metadata` block replaced on its target (fork): the overriding entry's key as written and position,
+  * and what it replaced, the element's own (`inline`) value or an earlier block's (`metadata`). The block's value still wins.
+  */
+export interface MetadataOverride {
+  key: string;
+  token: TokenPosition;
+  from: 'inline' | 'metadata';
+}
 
 export type Color = `#${string}` | typeof NONE_COLOR;
 
@@ -117,6 +127,8 @@ export interface ArchNode {
   // The built-in settings as written: type, icon, color, style
   settings: ArchSettings;
   metadata: CustomMetadata;
+  /** The values a Metadata block replaced on this element (fork); absent when none */
+  overrides?: MetadataOverride[];
   note: {
     value: string;
     token: TokenPosition;
@@ -132,6 +144,8 @@ export interface ArchGroup {
   // The built-in settings as written: color, style, label, stacked
   settings: ArchSettings;
   metadata: CustomMetadata;
+  /** The values a Metadata block replaced on this element (fork); absent when none */
+  overrides?: MetadataOverride[];
   note: {
     value: string;
     token: TokenPosition;
@@ -182,6 +196,8 @@ export interface Table {
   /** `[join]`: a join table between two collections */
   join?: boolean;
   metadata?: CustomMetadata;
+  /** The values a Metadata block replaced on this element (fork); absent when none */
+  overrides?: MetadataOverride[];
 }
 
 export interface Note {
@@ -190,6 +206,8 @@ export interface Note {
   token: TokenPosition;
   color?: Color;
   metadata?: CustomMetadata;
+  /** The values a Metadata block replaced on this element (fork); absent when none */
+  overrides?: MetadataOverride[];
 }
 
 export interface ColumnType {
@@ -225,6 +243,8 @@ export interface Column {
     token: TokenPosition;
   };
   metadata?: CustomMetadata;
+  /** The values a Metadata block replaced on this element (fork); absent when none */
+  overrides?: MetadataOverride[];
 }
 
 export interface Index {
@@ -280,6 +300,8 @@ export interface Ref {
   /** `[home]`: this ref's parent is the collection's home parent */
   home?: boolean;
   metadata?: CustomMetadata;
+  /** The values a Metadata block replaced on this element (fork); absent when none */
+  overrides?: MetadataOverride[];
   token: TokenPosition;
 }
 
@@ -303,6 +325,8 @@ export interface Dep {
     token: TokenPosition;
   };
   metadata?: CustomMetadata;
+  /** The values a Metadata block replaced on this element (fork); absent when none */
+  overrides?: MetadataOverride[];
   token: TokenPosition;
 }
 
@@ -358,6 +382,8 @@ export interface TableGroup {
     token: TokenPosition;
   };
   metadata?: CustomMetadata;
+  /** The values a Metadata block replaced on this element (fork); absent when none */
+  overrides?: MetadataOverride[];
 }
 
 export interface TableGroupField {

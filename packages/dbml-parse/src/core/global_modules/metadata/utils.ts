@@ -1,9 +1,10 @@
+// Modified by fredericrous/dbml, 2026: a Metadata block records the values it replaces in `overrides`.
 import type Compiler from '@/compiler/index';
 import {
   ElementKind, Filepath, FilepathId, SettingName, UNHANDLED,
 } from '@/core/types';
 import type {
-  Column, CustomMetadata, CustomMetadataValue, CustomMetadataValueType, ArchGroup, ArchNode, Dep, Note, Ref, Table, TableGroup, TokenPosition,
+  Column, CustomMetadata, CustomMetadataValue, CustomMetadataValueType, ArchGroup, ArchNode, Dep, MetadataOverride, Note, Ref, Table, TableGroup, TokenPosition,
 } from '@/core/types/schemaJson';
 import { ElementDeclarationNode, type SyntaxNode } from '@/core/types/nodes';
 import { NodeSymbol, MetadataElementMetadata, NodeMetadata } from '@/core/types/symbol';
@@ -72,6 +73,39 @@ export function metadataFilePrecedence (compiler: Compiler, root: Filepath): Map
 }
 
 /**
+  * Whether the element already holds `key` before any Metadata block applies (set inline by its own declaration).
+  * A builtin field is set when a property its `assign` writes already holds a value (`null` is unset, as arch nodes' `note`): the field writes to an empty probe,
+  * and an architecture `settings` map is compared key by key, since `assign` merges into it.
+  * A custom key is set when the element's `metadata` holds it, case-insensitively.
+  */
+function isSetInline<T extends MetadataTarget> (
+  targetElement: Partial<T>,
+  lowerCaseKey: string,
+  entry: CustomMetadataValue,
+  fieldsRegistry: MetadataFieldRegistry<T, any>,
+): boolean {
+  const field = fieldsRegistry[lowerCaseKey];
+  if (!field) {
+    return Object.keys(targetElement.metadata ?? {}).some((key) => key.toLowerCase() === lowerCaseKey);
+  }
+  const probe: Record<string, unknown> = {};
+  field.assign(probe as Partial<T>, entry.value, entry.token);
+  const current = targetElement as Record<string, unknown>;
+  return Object.entries(probe).some(([prop, written]) => {
+    const before = current[prop];
+    if (before === undefined || before === null) return false;
+    if (prop === 'settings' && isPlainObject(written) && isPlainObject(before)) {
+      return Object.keys(written).some((settingKey) => before[settingKey] !== undefined && before[settingKey] !== null);
+    }
+    return true;
+  });
+}
+
+function isPlainObject (value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
   * Merge every custom-metadata block applying to the target in the current program (in precedence order) to its `metadata` and other builtin (note/headercolor/...) fields
   * NOTE: Only run during interpret phase
   */
@@ -110,12 +144,18 @@ export function attachCustomMetadata<T extends MetadataTarget> (
   if (!blocks.length) return;
 
   // Blocks are already parsed against their target kind's fields, so a later block's (valid) entry simply overrides an earlier one
+  // Every value a block replaces, inline or from an earlier block, is recorded in `overrides`: the winner stays as before
+  const overrides: MetadataOverride[] = [];
   const lowerKeyMap: Record<string, { originalKey: string; entry: CustomMetadataValue }> = {};
   for (const block of blocks) {
     for (const [originalKey, entry] of Object.entries(block)) {
-      lowerKeyMap[originalKey.toLowerCase()] = { originalKey, entry };
+      const lowerCaseKey = originalKey.toLowerCase();
+      if (lowerCaseKey in lowerKeyMap) overrides.push({ key: originalKey, token: entry.token, from: 'metadata' });
+      else if (isSetInline(targetElement, lowerCaseKey, entry, fieldsRegistry)) overrides.push({ key: originalKey, token: entry.token, from: 'inline' });
+      lowerKeyMap[lowerCaseKey] = { originalKey, entry };
     }
   }
+  if (overrides.length) (targetElement as Partial<MetadataTarget>).overrides = overrides;
 
   // Start value is inline metadata (interpreted at element interpreter), then metadata in custom block override keys with same lowercase value
   const mergedMetadata: Record<string, { originalKey: string; entry: CustomMetadataValue }> = targetElement.metadata
