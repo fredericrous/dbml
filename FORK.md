@@ -11,6 +11,8 @@ are not this code.
 - `.github/workflows/fork-ci.yml` (added): the check every fork pull request
   reports (see Checks).
 - `FORK.md` (added): this file.
+- `packages/dbml-parse/vitest.config.ts` (added): runs the parse fuzz tests
+  as their own vitest project with a 60 s test timeout (see Checks).
 - `packages/dbml-parse` (modified): the built-in settings `collection`,
   `join`, `nest` and `home`, the ref edit helpers and the renameTable
   `Metadata` header fix; see its `CHANGELOG.md` and
@@ -139,8 +141,31 @@ runs what GitHub holds. To revoke it, delete the token in Forgejo
 Every pull request to `master`, and every push to it, runs
 `.github/workflows/fork-ci.yml` on a GitHub-hosted `ubuntu-latest` runner:
 install, build and test `dbml-parse` and `dbml-core`, the same build and
-test steps the publish run takes. Its check is `fork test (parse, core)`; merge a fork pull
-request only when it passed.
+test steps the publish run takes. Its check is `fork test (parse, core)`.
+
+The repository ruleset `fork check on master` requires that check, reported
+by GitHub Actions, on the default branch: a pull request cannot merge, and a
+push to `master` is refused, until the commit passed it. It covers branches
+only, so pushing a `fork-v*` release tag is unchanged, and it has no bypass.
+A push refused with "Repository rule violations found" means: push a branch
+and open a pull request (`gh pr create --base master`). Any GitHub Actions
+job named `fork test (parse, core)` satisfies the rule, one more reason to
+disable new upstream workflows after a merge (below). Read it back, or
+remove it:
+
+```sh
+id=$(gh api repos/fredericrous/dbml/rulesets \
+  --jq '.[] | select(.name == "fork check on master") | .id')
+gh api "repos/fredericrous/dbml/rulesets/$id" --jq '.rules'  # the list omits rules
+gh api -X DELETE "repos/fredericrous/dbml/rulesets/$id"      # remove it
+```
+
+The parse fuzz tests run past vitest's 5 s default test timeout on a loaded
+runner, so `packages/dbml-parse/vitest.config.ts` (fork-only; vitest reads it
+before `vite.config.ts`) runs `__tests__/fuzz/` as a `fuzz` project with a
+60 s timeout, and every other test as a `parse` project with the default.
+`yarn test` runs both. Should an upstream merge add a file of that name, keep
+the two projects in it.
 
 Upstream's own workflows (`test.yml`, `lint.yml`, `bearer.yml`,
 `benchmark.yml`, `build-docs.yml`, `deploy-docs.yml`) run on `blacksmith-*`
