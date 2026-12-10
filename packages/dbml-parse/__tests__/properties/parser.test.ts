@@ -9,6 +9,7 @@ import {
   parse, print, lex, validate,
 } from '../utils';
 import { SyntaxNodeKind, BlockExpressionNode } from '@/core/types/nodes';
+import { CompileErrorCode } from '@/core/types/errors';
 
 const PROPERTY_TEST_CONFIG = {
   numRuns: 50,
@@ -417,12 +418,11 @@ describe('[property] parser - negative tests', () => {
     fc.assert(
       fc.property(garbage, (source: string) => {
         // Parse plus validate, not parse alone: `_` starts an identifier, so
-        // `_:#` or `_{}` is a well-formed element declaration whose unknown
-        // kind only the validator rejects.
+        // `_:#` or `_{}` is a well-formed element declaration (a Custom
+        // element) that only the validator rejects outside a Project.
         const result = validate(source);
 
-        // Garbage input should not produce valid elements
-        // (body may have error recovery nodes but no valid declarations)
+        // Garbage input is never a valid program: it fails at parse or at validate
         expect(result.getErrors().length).toBeGreaterThan(0);
       }),
       // the two known parse-clean garbage inputs run on every run
@@ -434,11 +434,12 @@ describe('[property] parser - negative tests', () => {
     const result = parse('_:#');
 
     expect(result.getErrors()).toHaveLength(0);
-    expect(result.getValue().ast.body).toHaveLength(1);
-    expect(result.getValue().ast.body[0].kind).toBe(SyntaxNodeKind.ELEMENT_DECLARATION);
+    expect(result.getValue().ast.body).toMatchObject([{ kind: SyntaxNodeKind.ELEMENT_DECLARATION }]);
   });
 
   it('`_:#` is rejected by validate', () => {
-    expect(validate('_:#').getErrors().length).toBeGreaterThan(0);
+    const codes = validate('_:#').getErrors().map((e) => e.code);
+
+    expect(codes).toContain(CompileErrorCode.INVALID_CUSTOM_CONTEXT);
   });
 });
