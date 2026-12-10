@@ -16,7 +16,7 @@ import {
   type DepDirection,
 } from '@/core/types/schemaJson';
 import type { Filepath } from '@/core/types/filepath';
-import { NodeSymbol, SymbolKind } from '@/core/types/symbol';
+import { type NodeSymbol, SymbolKind } from '@/core/types/symbol';
 import { RefMetadata } from '@/core/types/symbol/metadata';
 import type { ColumnSymbol, TableSymbol } from '@/core/types/symbol/symbols';
 import { ProgramSymbol } from '@/core/types/symbol/symbols';

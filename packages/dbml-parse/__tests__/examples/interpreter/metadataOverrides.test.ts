@@ -5,6 +5,7 @@ import { MemoryProjectLayout } from '@/compiler/projectLayout/layout';
 import { DEFAULT_ENTRY } from '@/constants';
 import { Filepath } from '@/core/types/filepath';
 import type { Database, MetadataOverride } from '@/core/types/schemaJson';
+import { getDatabase, setupCompiler } from './multifile/utils';
 
 function compile (dbml: string) {
   const layout = new MemoryProjectLayout();
@@ -223,7 +224,12 @@ Metadata column orders.created_at {
 }
 `);
     const table = db.tables[0];
-    expect(table.unappliedMetadata?.map(({ column, key, token }) => ({ column, key, text: dbml.slice(token.start.offset, token.end.offset) }))).toEqual([
+    const traced = table.unappliedMetadata?.map(({ column, key, token }) => ({
+      column,
+      key,
+      text: dbml.slice(token.start.offset, token.end.offset),
+    }));
+    expect(traced).toEqual([
       { column: 'created_at', key: 'note', text: "note: 'x'" },
       { column: 'created_at', key: 'ss_pii', text: 'ss_pii: true' },
     ]);
@@ -263,6 +269,32 @@ Metadata column orders.created_at {
     const table = db.tables[0];
     expect('unappliedMetadata' in table).toBe(false);
     expect(table.fields.find((f) => f.name === 'created_at')?.note?.value).toBe('x');
+  });
+
+  it('records a block written in the file that imports the table, with that file\'s position', () => {
+    const main = `use {
+  table orders
+  tablepartial base
+} from './tables.dbml'
+Metadata column orders.created_at {
+  note: 'x'
+}
+`;
+    const { compiler } = setupCompiler({
+      '/tables.dbml': `${PARTIAL}Table orders {
+  id int
+  ~base
+}
+`,
+      '/main.dbml': main,
+    });
+    const orders = getDatabase(compiler, '/main.dbml').tables.find((t) => t.name === 'orders')!;
+    const traced = orders.unappliedMetadata?.map(({ column, key, token }) => ({
+      column,
+      key,
+      text: main.slice(token.start.offset, token.end.offset),
+    }));
+    expect(traced).toEqual([{ column: 'created_at', key: 'note', text: "note: 'x'" }]);
   });
 
   it('records nothing when no block targets an injected column', () => {

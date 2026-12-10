@@ -138,7 +138,7 @@ export function metadataBlocksFor (
 
   return orderedMetas
     .map((m) => compiler.interpretMetadata(m, filepath).getFiltered(UNHANDLED))
-    .filter((v) => !!v) as CustomMetadata[];
+    .filter((v): v is CustomMetadata => !!v);
 }
 
 /**
