@@ -11,7 +11,7 @@ import { isAlphaNumeric, isAlphaOrUnderscore, isDigit } from '@/core/utils/chars
 // Whether `source` opens with a `---` fence: the only text the lexer can turn into a front matter token.
 // The compiler asks it to skip lexing a file just to learn it has no front matter (see isArchFile).
 export function mayHaveFrontMatter (source: string | undefined): boolean {
-  return !!source && source.startsWith('---') && (source[3] === '\n' || source[3] === '\r');
+  return source?.startsWith('---') === true && (source[3] === '\n' || source[3] === '\r');
 }
 
 export default class Lexer {

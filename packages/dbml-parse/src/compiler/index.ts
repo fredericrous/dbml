@@ -120,9 +120,8 @@ export default class Compiler {
     const key = filepath.absolute;
 
     // `has`, not `!== undefined`: a file first seen missing (undefined) must still be purged when it appears
-    const snapshot = this.sourceSnapshot.get(key);
     if (this.sourceSnapshot.has(key)) {
-      if (snapshot !== content) {
+      if (this.sourceSnapshot.get(key) !== content) {
         this.localCache.delete(filepath.intern());
         this.globalCache.clear();
 

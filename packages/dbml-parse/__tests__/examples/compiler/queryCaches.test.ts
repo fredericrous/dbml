@@ -62,6 +62,26 @@ describe('[example] compiler caches follow changes', () => {
   });
 });
 
+describe('[example] global query cache', () => {
+  test('a falsy result is cached, and computed again after a source edit', () => {
+    const { layout, compiler } = setup([[fileA, 'Table users { id int }']]);
+    let calls = 0;
+    // globalQuery is private: wrap a probe the way the Compiler wraps its own queries
+    const probe = (compiler as unknown as { globalQuery: (fn: () => undefined) => () => undefined }).globalQuery(() => {
+      calls += 1;
+      return undefined;
+    });
+
+    expect(probe()).toBeUndefined();
+    expect(probe()).toBeUndefined();
+    expect(calls).toBe(1);
+
+    layout.setSource(fileA, 'Table users { id int }\nTable posts { id int }');
+    expect(probe()).toBeUndefined();
+    expect(calls).toBe(2);
+  });
+});
+
 describe('[example] inNestedSchema', () => {
   test('finds tables in the program and in its schemas, and not those of another file', () => {
     const { compiler } = setup([
@@ -88,6 +108,17 @@ describe('[example] inNestedSchema', () => {
 
     expect(programOf(compiler, fileB).inNestedSchema(compiler, users)).toBe(true);
     expect(programOf(compiler, fileA).inNestedSchema(compiler, users)).toBe(true);
+  });
+
+  test('a table brought in under an alias is visible by its original symbol', () => {
+    const { compiler } = setup([
+      [fileA, 'Table users { id int }'],
+      [fileB, 'use { table users as u } from \'./a.dbml\'\nTable posts { user_id int [ref: > u.id] }'],
+    ]);
+    expect(compiler.parse.errors(fileB)).toEqual([]);
+    const users = symbolOf(compiler, ast(compiler, fileA).declarations[0]);
+
+    expect(programOf(compiler, fileB).inNestedSchema(compiler, users)).toBe(true);
   });
 
   test('a table added to a schema by an edit is found on the next compile', () => {
@@ -140,6 +171,20 @@ describe('[example] front matter fast path', () => {
   test('an arch file is arch with an LF or a CRLF fence', () => {
     expect(kindOf('---\ndiagram_type: arch\n---\nServer api')).toBe('arch');
     expect(kindOf('---\r\ndiagram_type: arch\r\n---\r\nServer api')).toBe('arch');
+  });
+
+  test('one Compiler follows a fence added and removed by edits', () => {
+    const { layout, compiler } = setup([[fileA, 'Table a { id int }']]);
+    expect(compiler.fileKind(fileA)).toBe('dbml');
+    expect(compiler.parse.errors(fileA)).toEqual([]);
+
+    layout.setSource(fileA, '---\ndiagram_type: arch\n---\nServer api');
+    expect(compiler.fileKind(fileA)).toBe('arch');
+    expect(compiler.parse.errors(fileA)).toEqual([]);
+
+    layout.setSource(fileA, 'Table a { id int }');
+    expect(compiler.fileKind(fileA)).toBe('dbml');
+    expect(compiler.parse.rawDb(fileA)!.tables.map((table) => table.name)).toEqual(['a']);
   });
 
   test('a --- that does not open the file, or is not a fence, is not front matter', () => {
