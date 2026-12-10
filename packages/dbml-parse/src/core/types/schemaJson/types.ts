@@ -1,4 +1,4 @@
-// Modified by fredericrous/dbml, 2026: typed collection, join, nest and home fields; Metadata overrides.
+// Modified by fredericrous/dbml, 2026: typed collection, join, nest and home fields; Metadata overrides; unapplied partial-column metadata.
 import { NONE_COLOR } from '@/constants';
 import type { Filepath } from '../filepath';
 import type { Position } from '../position';
@@ -197,6 +197,15 @@ export interface Table extends MetadataOverridable {
   /** `[join]`: a join table between two collections */
   join?: boolean;
   metadata?: CustomMetadata;
+  /** Fork: each key a `Metadata column` block set on a column a TablePartial injected; applied nowhere. Absent when none */
+  unappliedMetadata?: UnappliedMetadata[];
+}
+
+/** A key a `Metadata column` block set on a column a `~partial` injected into the table (fork): the block's entry position */
+export interface UnappliedMetadata {
+  column: string;
+  key: string;
+  token: TokenPosition;
 }
 
 export interface Note extends MetadataOverridable {

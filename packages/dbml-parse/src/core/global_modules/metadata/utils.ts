@@ -1,4 +1,4 @@
-// Modified by fredericrous/dbml, 2026: a Metadata block records the values it replaces in `overrides`.
+// Modified by fredericrous/dbml, 2026: a Metadata block records the values it replaces in `overrides`; `metadataBlocksFor` shared with the table interpreter.
 import type Compiler from '@/compiler/index';
 import {
   ElementKind, Filepath, FilepathId, SettingName, UNHANDLED,
@@ -106,6 +106,42 @@ function isPlainObject (value: unknown): value is Record<string, unknown> {
 }
 
 /**
+  * Every custom-metadata block applying to the target in the current program, in precedence order (fork: shared by
+  * `attachCustomMetadata` and the table interpreter's trace of blocks aimed at a column a TablePartial injected).
+  */
+export function metadataBlocksFor (
+  compiler: Compiler,
+  targetSymbol: NodeSymbol | NodeMetadata,
+  filepath: Filepath,
+): CustomMetadata[] {
+  const programSymbol = getProgramSymbol(compiler, filepath);
+  if (!programSymbol) return [];
+
+  if (!targetSymbol.isVisibleFrom(compiler, programSymbol)) return [];
+
+  // symbolMetadata also returns the blocks aimed at the target's members
+  const metas = compiler
+    .symbolMetadata(targetSymbol)
+    .filter((m): m is MetadataElementMetadata => m instanceof MetadataElementMetadata)
+    .filter((m) => m.targets(compiler).some((node) => node.intern() === targetSymbol.intern()))
+    .filter((m) => m.isVisibleFrom(compiler, programSymbol));
+
+  if (!metas.length) return [];
+
+  const precedence = metadataFilePrecedence(compiler, filepath);
+  const orderedMetas = [...metas].sort((a, b) => {
+    const rankA = precedence.get(a.declaration.filepath.intern()) ?? -1;
+    const rankB = precedence.get(b.declaration.filepath.intern()) ?? -1;
+    if (rankA !== rankB) return rankA - rankB;
+    return a.declaration.start - b.declaration.start;
+  });
+
+  return orderedMetas
+    .map((m) => compiler.interpretMetadata(m, filepath).getFiltered(UNHANDLED))
+    .filter((v): v is CustomMetadata => !!v);
+}
+
+/**
   * Merge every custom-metadata block applying to the target in the current program (in precedence order) to its `metadata` and other builtin (note/headercolor/...) fields
   * NOTE: Only run during interpret phase
   */
@@ -116,31 +152,7 @@ export function attachCustomMetadata<T extends MetadataTarget> (
   fieldsRegistry: MetadataFieldRegistry<T, any>,
   filepath: Filepath,
 ) {
-  const programSymbol = getProgramSymbol(compiler, filepath);
-  if (!programSymbol) return;
-
-  if (!targetSymbol.isVisibleFrom(compiler, programSymbol)) return;
-
-  // symbolMetadata also returns the blocks aimed at the target's members
-  const metas = compiler
-    .symbolMetadata(targetSymbol)
-    .filter((m): m is MetadataElementMetadata => m instanceof MetadataElementMetadata)
-    .filter((m) => m.targets(compiler).some((node) => node.intern() === targetSymbol.intern()))
-    .filter((m) => m.isVisibleFrom(compiler, programSymbol));
-
-  if (!metas.length) return;
-
-  const precedence = metadataFilePrecedence(compiler, filepath);
-  const orderedMetas = [...metas].sort((a, b) => {
-    const rankA = precedence.get(a.declaration.filepath.intern()) ?? -1;
-    const rankB = precedence.get(b.declaration.filepath.intern()) ?? -1;
-    if (rankA !== rankB) return rankA - rankB;
-    return a.declaration.start - b.declaration.start;
-  });
-
-  const blocks = orderedMetas
-    .map((m) => compiler.interpretMetadata(m, filepath).getFiltered(UNHANDLED))
-    .filter((v) => !!v) as CustomMetadata[];
+  const blocks = metadataBlocksFor(compiler, targetSymbol, filepath);
   if (!blocks.length) return;
 
   // Blocks are already parsed against their target kind's fields, so a later block's (valid) entry simply overrides an earlier one
