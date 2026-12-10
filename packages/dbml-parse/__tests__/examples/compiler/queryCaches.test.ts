@@ -22,7 +22,7 @@ function setup (files: [Filepath, string][]) {
 const ast = (compiler: Compiler, file: Filepath): ProgramNode => compiler.parseFile(file).getValue().ast;
 const symbolOf = (compiler: Compiler, node: SyntaxNode): NodeSymbol => compiler.nodeSymbol(node).getFiltered(UNHANDLED)!;
 const programOf = (compiler: Compiler, file: Filepath) => symbolOf(compiler, ast(compiler, file)) as ProgramSymbol;
-const tableNames = (compiler: Compiler, file: Filepath) => compiler.parse.rawDb(file).tables.map((table) => table.name);
+const tableNames = (compiler: Compiler, file: Filepath) => compiler.parse.rawDb(file)!.tables.map((table) => table.name);
 
 describe('[example] compiler caches follow changes', () => {
   test('a source edit between two compiles of one Compiler changes the result', () => {
