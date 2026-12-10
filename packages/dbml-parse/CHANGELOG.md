@@ -54,7 +54,26 @@ error.
 - `updateElementMetadata` accepts a named ref (`Metadata Ref <name>`); an
   anonymous or inline ref gives no edit.
 
+### Speed
+
+Same results, less work per compile. On a 1 MB model of 11,904 small tables
+the compile takes about 1.95x less CPU and 2.5x less wall time (14.0 s to
+7.2 s CPU, 15.5 s to 6.1 s wall, on a loaded host; schema-studio's
+`docs/programmes/schema-studio/t43-assets/` has the bench and the numbers):
+
+- A `Filepath` builds its path, key and interned id once.
+- Nodes, symbols and metadata keep their interned key (private fields, so
+  field-by-field comparisons do not see them).
+- `inNestedSchema` reads a set built once per program or schema by the new
+  `nestedSchemaMembers` query, instead of scanning every member per lookup
+  (quadratic in the number of tables).
+- A file that does not open with a `---` fence skips the `fileKind` query on
+  every module dispatch, and `frontMatter` no longer lexes it a second time.
+- Global queries cache falsy results too.
+
 ### Fixes
 
 - `renameTable` and `renameTableEdit` rename `Metadata column <table>.<col>`
   headers (plain or schema-qualified) with their table.
+- A file first compiled while missing (an unresolved `use`) is parsed again
+  once it is added; the importer no longer reports its tables missing.

@@ -24,6 +24,7 @@ import { tableModule } from './table';
 import { tableGroupModule } from './tableGroup';
 import { tablePartialModule } from './tablePartial';
 import type { GlobalModule } from './types';
+import { isArchFile } from '@/compiler/queries/files/fileKind';
 import { useModule } from './use';
 import { archModule } from './arch';
 
@@ -64,7 +65,7 @@ function getModules (compiler: Compiler, target: unknown): GlobalModule[] {
   if (compiler.explicitModules) return compiler.explicitModules;
   const filepath = (target as { filepath?: Filepath }).filepath
     ?? (target as { declaration?: SyntaxNode }).declaration?.filepath;
-  return filepath && compiler.fileKind(filepath) === 'arch' ? archModules : dbmlModules;
+  return filepath && isArchFile(compiler, filepath) ? archModules : dbmlModules;
 }
 
 // Chain-of-responsibility: iterate modules until one handles the node (returns non-PASS_THROUGH)

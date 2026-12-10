@@ -14,6 +14,12 @@ import type { Internable } from './internable';
 declare const __filepathIdBrand: unique symbol;
 export type FilepathId = string & { [__filepathIdBrand]: true };
 
+// A Filepath never changes after construction, so the strings derived from it are computed once.
+// They live outside the instance, so two equal paths still compare equal field by field.
+const pathCache = new WeakMap<Filepath, string>();
+const keyCache = new WeakMap<Filepath, string>();
+const idCache = new WeakMap<Filepath, FilepathId>();
+
 export class Filepath implements Internable<FilepathId> {
   private readonly protocol?: string;
   // Internally: root (/ or C:/) + decoded segments joined by /
@@ -37,13 +43,23 @@ export class Filepath implements Internable<FilepathId> {
 
   // Reconstruct the full path from root + segments
   private get path (): string {
-    return this.segments.length > 0
-      ? this.root + this.segments.join('/')
-      : this.root;
+    let path = pathCache.get(this);
+    if (path === undefined) {
+      path = this.segments.length > 0
+        ? this.root + this.segments.join('/')
+        : this.root;
+      pathCache.set(this, path);
+    }
+    return path;
   }
 
   intern (): FilepathId {
-    return `filepath@${this.toKey()}` as FilepathId;
+    let id = idCache.get(this);
+    if (id === undefined) {
+      id = `filepath@${this.toKey()}` as FilepathId;
+      idCache.set(this, id);
+    }
+    return id;
   }
 
   static from (absolutePath: string): Filepath {
@@ -123,7 +139,12 @@ export class Filepath implements Internable<FilepathId> {
   }
 
   toKey (): string {
-    return this.root + this.segments.map(encodeURIComponent).join('/');
+    let key = keyCache.get(this);
+    if (key === undefined) {
+      key = this.root + this.segments.map(encodeURIComponent).join('/');
+      keyCache.set(this, key);
+    }
+    return key;
   }
 
   equals (other: Filepath): boolean {

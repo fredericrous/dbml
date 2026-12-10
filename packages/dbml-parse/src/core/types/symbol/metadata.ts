@@ -57,8 +57,19 @@ export abstract class NodeMetadata implements Internable<InternedNodeMetadata> {
     this.id = ++NodeMetadata.id as NodeMetadataId;
   }
 
+  // The interned key, built once (see SyntaxNode.intern); rebuilt if the filepath or `id` changes.
+  #internKey?: InternedNodeMetadata;
+  #internFilepath?: string;
+  #internId?: number;
+
   intern (): InternedNodeMetadata {
-    return `metadata@${this.declaration.filepath.intern()}:${this.id}` as InternedNodeMetadata;
+    const filepath = this.declaration.filepath.intern();
+    if (this.#internKey === undefined || this.#internFilepath !== filepath || this.#internId !== this.id) {
+      this.#internKey = `metadata@${filepath}:${this.id}` as InternedNodeMetadata;
+      this.#internFilepath = filepath;
+      this.#internId = this.id;
+    }
+    return this.#internKey;
   }
 
   /**

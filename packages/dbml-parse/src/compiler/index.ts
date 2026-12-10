@@ -43,6 +43,7 @@ import { validateFile } from './queries/pipeline/validate';
 import { parseFile, parseProject } from './queries/pipeline/parse';
 import { lookupMembers, symbolMembersLookupMap } from './queries/symbol/lookupMembers';
 import { symbolAliases } from './queries/symbol/symbolAliases';
+import { nestedSchemaMembers } from './queries/symbol/nestedSchemaMembers';
 import {
   resolutionIndex, symbolMetadata, symbolParents, symbolReferences,
 } from './queries/resolutionIndex';
@@ -118,9 +119,9 @@ export default class Compiler {
     const content = this.layout.getSource(filepath);
     const key = filepath.absolute;
 
-    const snapshot = this.sourceSnapshot.get(key);
-    if (snapshot !== undefined) {
-      if (snapshot !== content) {
+    // `has`, not `!== undefined`: a file first seen missing (undefined) must still be purged when it appears
+    if (this.sourceSnapshot.has(key)) {
+      if (this.sourceSnapshot.get(key) !== content) {
         this.localCache.delete(filepath.intern());
         this.globalCache.clear();
 
@@ -191,7 +192,8 @@ export default class Compiler {
             : args.map((a) => intern(a)).join('\0');
 
         const cached = subCache.get(argKey);
-        if (cached) {
+        // `has` as well, so a query whose result is falsy (undefined, false, 0, '') is cached too
+        if (cached !== undefined || subCache.has(argKey)) {
           if (cached === COMPUTING) {
             throw new Error(`Cycle detected in query: ${fn.name}(${argKey})`);
           }
@@ -313,6 +315,7 @@ export default class Compiler {
   symbolParents = this.globalQuery(symbolParents);
   symbolMetadata = this.globalQuery(symbolMetadata);
   symbolAliases = this.globalQuery(symbolAliases);
+  nestedSchemaMembers = this.globalQuery(nestedSchemaMembers);
   symbolUses = this.globalQuery(symbolUses);
 
   fileDependencies = this.localQuery(fileDependencies);
